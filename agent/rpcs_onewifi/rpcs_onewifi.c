@@ -43,6 +43,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/wait.h>
+#include <grp.h>
 #include <linux/netlink.h>
 #include <linux/genetlink.h>
 #include <linux/rtnetlink.h>
@@ -622,6 +623,82 @@ TARPC_FUNC_STATIC(onewifi_wpa_request, {},
     MAKE_CALL(out->retval = func(in->ctrl, in->cmd, in->timeout_ms, out));
     if (out->reply == NULL)
         out->reply = strdup("");
+    out->common.errno_changed = false;
+})
+
+/*
+ * The part of a bus send that runs in a child: enter the mount namespace
+ * of the process, drop to the user, connect to the socket and send the
+ * whole message. Returns an errno.
+ */
+static int
+bus_send_in_ns(int pid, const char *path, unsigned int uid,
+               const uint8_t *data, size_t len)
+{
+    struct sockaddr_un sa = { .sun_family = AF_UNIX };
+    char               ns[64];
+    size_t             off = 0;
+    ssize_t            n;
+    int                fd;
+    int                s;
+
+    snprintf(ns, sizeof(ns), "/proc/%d/ns/mnt", pid);
+    fd = open(ns, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return errno;
+    if (setns(fd, CLONE_NEWNS) != 0)
+        return errno;
+    close(fd);
+    /* any local user: the socket is the subject, not the privileges */
+    if (setgroups(0, NULL) != 0 || setgid(uid) != 0 || setuid(uid) != 0)
+        return errno;
+
+    if (strlen(path) >= sizeof(sa.sun_path))
+        return ENAMETOOLONG;
+    strcpy(sa.sun_path, path);
+    s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (s < 0)
+        return errno;
+    if (connect(s, (struct sockaddr *)&sa, sizeof(sa)) != 0)
+        return errno;
+    while (off < len)
+    {
+        n = send(s, data + off, len - off, MSG_NOSIGNAL);
+        if (n < 0)
+            return errno;
+        off += n;
+    }
+    shutdown(s, SHUT_WR);
+    close(s);
+    return 0;
+}
+
+static te_errno
+onewifi_bus_send(int pid, const char *path, unsigned int uid,
+                 const uint8_t *data, size_t len)
+{
+    pid_t child;
+    int   status;
+
+    if (pid <= 0 || path[0] != '/')
+        return TE_RC(TE_RPC, TE_EINVAL);
+    child = fork();
+    if (child < 0)
+        return TE_OS_RC(TE_RPC, errno);
+    if (child == 0)
+        _exit(bus_send_in_ns(pid, path, uid, data, len));
+    if (waitpid(child, &status, 0) != child)
+        return TE_OS_RC(TE_RPC, errno);
+    if (!WIFEXITED(status))
+        return TE_RC(TE_RPC, TE_ECHILD);
+    return WEXITSTATUS(status) == 0 ? 0 :
+           TE_OS_RC(TE_RPC, WEXITSTATUS(status));
+}
+
+TARPC_FUNC_STATIC(onewifi_bus_send, {},
+{
+    MAKE_CALL(out->retval = func(in->pid, in->path, in->uid,
+                                 in->data.data_val, in->data.data_len));
     out->common.errno_changed = false;
 })
 

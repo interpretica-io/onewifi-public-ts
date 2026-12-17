@@ -69,18 +69,20 @@ station sends it.
 
 ## D-9 AddressSanitizer runs in recover mode
 `ASAN_OPTIONS=halt_on_error=0:abort_on_error=0:detect_leaks=0:handle_segv=1`.
-Why: F-3 reports at every start, and with halt_on_error=1 no ASan build
-would get to the test. Consequence: ASan reports each code address once
+Why: F-3 reports at every start of the upstream build, and with
+halt_on_error=1 that build would not get to the test. Consequence: ASan reports each code address once
 per process, and the suite starts OneWifi fresh for every test. A report
 is read from the output by `san_parse_line()` (kind and top
 frame, the frames of libc and of WPA_GET_* skipped). The reports of F-3
-at start are known and filtered by `onewifi_ts_san_at_start()`.
+at start are known and filtered by `onewifi_ts_san_at_start()`; the
+fixed build has none (deployment/dut_up san=asan).
 
 ## D-10 OneWifi logs reach the test through links to its standard output
 OneWifi opens its log file for each line: `/tmp/<module>` when
 `/nvram/<module>Dbg` exists, else `/rdklogs/logs/<module>.txt` for
-INFO and ERROR. The build set holds `/rdklogs/logs/wifiHal.txt` and
-`wifiWebConfig.txt` as links to `/dev/stdout`, and `/nvram/wifiCtrlDbg`
+INFO and ERROR. The build set holds `/rdklogs/logs/wifiHal.txt`,
+`wifiWebConfig.txt` and `bus_core_log.txt` (he_bus, D-17) as links to
+`/dev/stdout`, and `/nvram/wifiCtrlDbg`
 and `wifiMonDbg`. The links `/tmp/wifiCtrl` and `/tmp/wifiMon` come from
 the IUT agent at start (`rpc_symlink()` through `/proc/<pid>/root`):
 `/tmp` is sticky and `fs.protected_symlinks=1` lets root follow a link
@@ -90,14 +92,16 @@ Verified by deployment/smoke, which needs the monitor line
 `device_associated ... operating standard`.
 The lines are read in one place: the job filters of `ow_re[]` in
 lib/onewifi_ts.c, one regular expression per line kind, and
-`san_parse_line()` for AddressSanitizer reports (D-9). A test that
+`san_parse_line()` for AddressSanitizer and ThreadSanitizer reports
+(D-9, D-18). A test that
 waits for a line and does not see it fails with
 `trace.target-not-reached`, never passes.
 
 ## D-11 Build set
 `harness/build-lab.sh` builds, in the lab image, OneWifi with
 rdk-wifi-hal and rdk-wifi-libhostap for the BPI platform: upstream
-develop (`vuln`) and develop with the two fixes (`fixed`), each plain and
+develop (`vuln`) and develop with the fix branches (`fixed`, the tree of
+aob/all-fixes), each plain, with TSan (D-18) and
 with ASan. It adds ow_vap_security, wpa_supplicant, the `/nvram` and
 `/rdklogs` trees and the station configuration. The passphrase is random
 per build and lands only in files of mode 0600. deployment/install_manifest
@@ -139,3 +143,46 @@ TRC lists the crash as an expected alternative.
 ## D-16 Proc owners through a native RPC
 host-baseline/proc_owners reads `/proc/<pid>/status` on the agent with
 the RPC `onewifi_proc_owners` (typed UIDs and names), not `ps`.
+
+## D-17 he_bus messages through a native RPC, as user nobody
+The he_bus sockets of OneWifi live in /tmp of the DUT container. A test
+must reach them as a local process without privileges would. Options:
+`tapi_rpc` socket calls (the RPC server runs in the agent namespace and
+as root, so it sees neither the socket nor the attacker's view), a
+client program in the container (a raw tool run), or a native RPC. The
+RPC `onewifi_bus_send` forks, enters the mount namespace of the DUT
+(`setns` on /proc/<pid>/ns/mnt), drops to UID and GID 65534, connects to
+`/tmp/bus_unicast_routed` and sends the bytes the engine built
+(`onewifi_ts_bus_msg()`, the he_bus wire format of x86_64). It returns
+an errno, nothing to parse. The result of the parse comes from the one
+he_bus summary line "recv buff data len:<parsed>, actual len:<length>"
+of bus_core_log.txt, linked to the standard output of OneWifi by the
+build set. `onewifi_ts_bus_parse_read()` is its one parser: a line of
+another format fails the test with TE_EPROTO.
+
+
+## D-18 F-4 is shown with ThreadSanitizer builds
+The crash of F-4 needs the netlink thread of the HAL to end its walk of
+`radio->interface_map` between two loads of `map->itr` in the main
+thread, a window of a few instructions. race/vap_cycles sets the VAP 80
+times in a row on the plain and ASan builds, and on the lab those
+iterations ran with no crash. A data race detector shows the unlocked
+accesses to `map->itr` whether or not their timing ends in a crash, so
+the build set adds OneWifi.vuln.tsan and OneWifi.fixed.tsan
+(`-fsanitize=thread`). Two lab constraints:
+
+- gcc 13 TSan cannot map its shadow memory with the 32 random bits of
+  address space layout of the lab kernel. The suite starts OneWifi with
+  `setarch x86_64 -R` in the DUT container (privileged, D-2), which turns
+  the randomisation off for OneWifi only. The host setting stays as it
+  is. `setarch` is a launcher: its output is not read.
+- The -Werror gate of the HAL (build/linux/makefile.common) stops the
+  TSan build on a return-type warning in `pick_akm_suite()`, a function
+  that returns in every branch. The TSan builds keep the warnings of the
+  HAL and drop the gate (`RDK_HAL_WERROR='-Wall -Wextra'`).
+
+TSan reports every race of OneWifi. race/vap_cycles fails only on a
+data race whose first frame is `hash_map_get_first()` or
+`hash_map_get_next()`, the subject of F-4. The reports are read by the
+one sanitizer parser of D-10 (`san_parse_line()`), which keeps one
+report per kind and first frame, and the artifact gives their count.

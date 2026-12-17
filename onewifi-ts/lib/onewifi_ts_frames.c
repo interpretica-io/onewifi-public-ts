@@ -223,3 +223,103 @@ onewifi_ts_act_body(onewifi_ts_act_case act_case, te_dbuf *body)
             break;
     }
 }
+
+/* ---- he_bus messages of the bus group ---- */
+
+int
+onewifi_ts_bus_case_parse(const char *name)
+{
+    static const char *names[] = {
+        [ONEWIFI_TS_BUS_VALID] = "valid",
+        [ONEWIFI_TS_BUS_OVER1] = "over1",
+        [ONEWIFI_TS_BUS_OVER9] = "over9",
+        [ONEWIFI_TS_BUS_SCALAR] = "scalar",
+        [ONEWIFI_TS_BUS_FAR] = "far",
+    };
+    unsigned int i;
+
+    for (i = 0; i < TE_ARRAY_LEN(names); i++)
+    {
+        if (strcmp(name, names[i]) == 0)
+            return i;
+    }
+    return -1;
+}
+
+/* he_bus_common.h of OneWifi: the values the messages carry */
+#define HE_BUS_MSG_IDENTIFICATION_NUM   0x12345678
+#define HE_BUS_MSG_SET                  3       /* he_bus_msg_set */
+#define HE_BUS_MSG_SET_EVENT            3       /* he_bus_msg_set_event */
+#define HE_BUS_TYPE_UINT64              0x50a   /* he_bus_data_type_uint64 */
+#define HE_BUS_TYPE_STRING              0x50e   /* he_bus_data_type_string */
+#define BUS_ELEMENT                     "Device.WiFi.OneWifiTs.Probe"
+#define BUS_FAR_LEN                     (64u << 20)
+
+/* he_bus writes its integers in host order: the lab is x86_64 */
+static void
+le32(te_dbuf *d, uint32_t v)
+{
+    uint8_t b[4] = { v, v >> 8, v >> 16, v >> 24 };
+
+    te_dbuf_append(d, b, sizeof(b));
+}
+
+static void
+cstr(te_dbuf *d, const char *s)
+{
+    le32(d, strlen(s) + 1);
+    te_dbuf_append(d, s, strlen(s) + 1);
+}
+
+void
+onewifi_ts_bus_msg(onewifi_ts_bus_case bus_case, te_dbuf *msg)
+{
+    static const char value[] = "abc";  /* 4 bytes with the NUL */
+    uint32_t          type = HE_BUS_TYPE_STRING;
+    uint32_t          declared = sizeof(value);
+    size_t            value_len = sizeof(value);
+    uint8_t           set = 1;
+    size_t            total_at;
+    uint32_t          total;
+
+    switch (bus_case)
+    {
+        case ONEWIFI_TS_BUS_VALID:
+            break;
+        case ONEWIFI_TS_BUS_OVER1:
+            declared = sizeof(value) + 1;
+            break;
+        case ONEWIFI_TS_BUS_OVER9:
+            declared = sizeof(value) + 9;
+            break;
+        case ONEWIFI_TS_BUS_SCALAR:
+            type = HE_BUS_TYPE_UINT64;
+            declared = 0;
+            value_len = 0;
+            break;
+        case ONEWIFI_TS_BUS_FAR:
+            declared = BUS_FAR_LEN;
+            break;
+    }
+
+    /* convert_bus_raw_msg_data_to_buffer() of he_bus: the header */
+    le32(msg, HE_BUS_MSG_IDENTIFICATION_NUM);
+    total_at = msg->len;
+    le32(msg, 0);
+    cstr(msg, ONEWIFI_TS_BUS_COMPONENT);
+    le32(msg, HE_BUS_MSG_SET);
+    le32(msg, 1);                       /* num_of_obj */
+    /* convert_he_bus_data_object_to_buffer(): one object */
+    cstr(msg, BUS_ELEMENT);
+    le32(msg, HE_BUS_MSG_SET_EVENT);
+    te_dbuf_append(msg, &set, 1);       /* is_data_set */
+    le32(msg, 0);                       /* status */
+    /* convert_he_bus_raw_data_to_buffer(): the value */
+    le32(msg, type);
+    le32(msg, declared);
+    te_dbuf_append(msg, value, value_len);
+
+    total = msg->len;
+    memcpy(msg->ptr + total_at,
+           (uint8_t[]){ total, total >> 8, total >> 16, total >> 24 }, 4);
+}

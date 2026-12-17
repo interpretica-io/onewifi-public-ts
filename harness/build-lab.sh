@@ -16,7 +16,8 @@
 #                unified-wifi-mesh/inc: the BPI makefile builds the
 #                EasyMesh translator of OneWifi with them
 #   <fixed-src>  the same tree with the fix branches of the suite applied
-#                (aob/rsn-ie-short, aob/public-action-len)
+#                (aob/all-fixes: aob/rsn-ie-short, aob/public-action-len,
+#                aob/he-bus-lengths, aob/hash-map-itr)
 #   <out>        the build set, ONEWIFI_TS_BUILD of the run
 #
 # Everything is built in the image ONEWIFI_TS_IMAGE (default
@@ -36,23 +37,34 @@ IMAGE=${ONEWIFI_TS_IMAGE:-aob-uwm-wifi:24.04}
 # so the build set is theirs
 ME="$(id -u):$(id -g)"
 SAN="-fsanitize=address -fsanitize-recover=address -fno-omit-frame-pointer"
+TSAN="-fsanitize=thread -fno-omit-frame-pointer"
 rm -rf "$OUT/rootfs"
 mkdir -p "$OUT/bin" "$OUT/rootfs/nvram" "$OUT/sta" "$OUT/work"
 
-build_ow() {    # <tree-root> <asan|plain> <dest>
-    local root=$1 cc=gcc cxx=g++
+build_ow() {    # <tree-root> <asan|tsan|plain> <dest>
+    local root=$1 cc=gcc cxx=g++ werror=
     [ "$2" = asan ] && cc="gcc $SAN" && cxx="g++ $SAN"
+    # gcc 13 with -fsanitize=thread warns of a missing return at the end of
+    # pick_akm_suite() of the HAL, an if chain that returns in every
+    # branch, and the -Werror gate of the HAL (build/linux/makefile.common)
+    # stops the build: the TSan build keeps the warnings of the HAL only
+    [ "$2" = tsan ] && cc="gcc $TSAN" && cxx="g++ $TSAN" &&
+        werror="RDK_HAL_WERROR='-Wall -Wextra'"
     # objects are built in place, next to the sources of all five trees
     docker run --rm -v "$root:/p" "$IMAGE" bash -c "
         find /p -name '*.o' -delete && rm -rf /p/OneWifi/install &&
         mkdir -p /p/OneWifi/install/bin /p/OneWifi/install/lib &&
         cd /p/OneWifi &&
-        make -f build/linux/bpi/makefile -j8 CC='$cc' CXX='$cxx' all" \
+        make -f build/linux/bpi/makefile -j8 CC='$cc' CXX='$cxx' $werror all" \
         > "$OUT/work/build-$(basename "$3").log" 2>&1 ||
         { tail -30 "$OUT/work/build-$(basename "$3").log"; exit 1; }
     cp "$root/OneWifi/install/bin/OneWifi" "$3"
 }
 
+# The TSan builds show a data race whether or not its timing ends in a
+# crash (findings F-4, decision D-18).
+build_ow "$UP"  tsan  "$OUT/bin/OneWifi.vuln.tsan"
+build_ow "$FIX" tsan  "$OUT/bin/OneWifi.fixed.tsan"
 build_ow "$UP"  asan  "$OUT/bin/OneWifi.vuln.asan"
 build_ow "$FIX" asan  "$OUT/bin/OneWifi.fixed.asan"
 build_ow "$FIX" plain "$OUT/bin/OneWifi.fixed"
@@ -99,7 +111,8 @@ printf 'bpi_wifi_password=%s\n' "$PASS" > "$OUT/rootfs/nvram/wifi_defaults.txt"
 # The links in /tmp come from the suite at the start of the DUT: /tmp is
 # sticky, and root follows a link there only when root owns it.
 mkdir -p "$OUT/rootfs/rdklogs/logs"
-for f in rdklogs/logs/wifiHal.txt rdklogs/logs/wifiWebConfig.txt; do
+for f in rdklogs/logs/wifiHal.txt rdklogs/logs/wifiWebConfig.txt \
+         rdklogs/logs/bus_core_log.txt; do
     ln -sfn /dev/stdout "$OUT/rootfs/$f"
 done
 # the station knows the same passphrase (network 0) and the open network

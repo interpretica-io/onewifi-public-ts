@@ -1,0 +1,34 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>Configuration of the VAP while the HAL handles driver events</description>
+    <!-- @page onewifi-race Configuration of the VAP while the HAL handles driver events
+          @objective Each configuration of a VAP makes the HAL create the
+          VAP again on the main thread, while the netlink thread of the HAL
+          looks up the interface of each driver event. Both walk the
+          interface map of the radio with its one shared iterator. The test
+          sets the VAP many times in a row, on the upstream OneWifi (the
+          known-bad control) and the fixed one, each plain, with ASan and
+          with TSan.
+          @par Requirements: REQ-RACE-1, REQ-AV-1, REQ-AV-2; finding F-4
+    -->
+    <author mailto="maxim.menshikov@interpretica.io" />
+    <session track_conf="silent">
+        <run name="vap_cycles">
+            <script name="vap_cycles">
+                <objective>Set the VAP open and back to SAE a number of times, and check that OneWifi still runs after each. @par Requirements: REQ-RACE-1, REQ-AV-1, REQ-AV-2; F-4 @md</objective>
+            </script>
+            <arg name="build">
+                <value>vuln</value>
+                <value>fixed</value>
+            </arg>
+            <arg name="san">
+                <value>plain</value>
+                <value>asan</value>
+                <value>tsan</value>
+            </arg>
+            <arg name="cycles">
+                <value>40</value>
+            </arg>
+        </run>
+    </session>
+</package>

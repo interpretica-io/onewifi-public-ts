@@ -10,7 +10,7 @@ from xml.sax.saxutils import escape
 
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUITE = os.path.join(TOP, 'onewifi-ts')
-GROUPS = ['host-baseline', 'deployment', 'rsn', 'action']
+GROUPS = ['host-baseline', 'deployment', 'rsn', 'action', 'bus', 'race']
 
 # F-3: OneWifi itself, at every start, through he_bus (findings-intake).
 HE_BUS = ('AddressSanitizer at start: heap-buffer-overflow in '
@@ -61,6 +61,28 @@ GAS = {
 }
 
 
+# F-5: upstream convert_buffer_to_raw_data on a value longer than the
+# message that carries it.
+BUS = {
+    c: {'asan': 'AddressSanitizer heap-buffer-overflow in '
+                'convert_buffer_to_raw_data on a bus message of ' + c,
+        'plain': 'he_bus parsed a value past the end of a bus message of ' + c}
+    for c in ('over1', 'over9', 'scalar')
+}
+BUS['far'] = {'asan': 'AddressSanitizer heap-buffer-overflow in '
+                      'convert_buffer_to_raw_data on a bus message of far',
+              'plain': 'OneWifi ended with status 139 on a bus message of far'}
+
+
+# F-4 when it shows in an iteration of race/vap_cycles (upstream only).
+RACE = {'plain': ['OneWifi ended with status 139 while the VAP was set '
+                  'again'],
+        'asan': ['AddressSanitizer SEGV in hash_map_get_next while the VAP '
+                 'was set again'],
+        'tsan': ['ThreadSanitizer data race between two walks of one hash '
+                 'map while the VAP was set again']}
+
+
 def pick(table, case, san):
     v = table.get(case)
     if v is None:
@@ -77,15 +99,21 @@ def expect(group, test, a):
                         'fs.setuid: /usr/bin; fs.setuid: /usr/sbin'],
         }.get(test, [])
     if group == 'deployment' and test == 'dut_up':
-        if a['san'] == 'asan':
+        if a['san'] == 'asan' and a['build'] == 'vuln':
             return Alt(False, [HE_BUS, START_RACE['asan']])
-        return Alt(True, [START_RACE['plain']])
+        return Alt(True, [START_RACE[a['san']]])
     if a.get('build') != 'vuln':
         return []
     if group == 'rsn':
         return pick(RSN, a['rsn_case_name'], a['san'])
     if group == 'action':
         return pick(GAS, a['act_case_name'], a['san'])
+    if group == 'bus':
+        return pick(BUS, a['bus_case_name'], a['san'])
+    if group == 'race':
+        if a['san'] == 'tsan':
+            return Alt(False, RACE['tsan'])
+        return Alt(True, RACE[a['san']])
     return []
 
 

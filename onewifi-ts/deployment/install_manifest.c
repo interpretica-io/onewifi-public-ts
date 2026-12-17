@@ -35,6 +35,8 @@ static const manifest_entry manifest[] = {
     { "bin/OneWifi.vuln.asan", true, false },
     { "bin/OneWifi.fixed", true, false },
     { "bin/OneWifi.fixed.asan", true, false },
+    { "bin/OneWifi.vuln.tsan", true, false },
+    { "bin/OneWifi.fixed.tsan", true, false },
     { "bin/ow_vap_security", true, false },
     { "bin/wpa_supplicant", true, false },
     { "rootfs/nvram/EasymeshCfg.json", false, false },

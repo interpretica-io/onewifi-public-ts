@@ -75,6 +75,21 @@ struct tarpc_onewifi_wpa_request_out {
 };
 
 /* onewifi_proc_owners(): the UIDs of every process, from /proc. */
+struct tarpc_onewifi_bus_send_in {
+    struct tarpc_in_arg common;
+
+    tarpc_int       pid;        /* a process in the mount namespace to use */
+    string          path<>;     /* the Unix socket, in that namespace */
+    tarpc_uint      uid;        /* the user and group to send as */
+    uint8_t         data<>;
+};
+
+struct tarpc_onewifi_bus_send_out {
+    struct tarpc_out_arg common;
+
+    tarpc_int       retval;
+};
+
 struct tarpc_onewifi_proc_entry {
     tarpc_int       pid;
     tarpc_uint      ruid;
@@ -105,5 +120,6 @@ program onewifi
         RPC_DEF(onewifi_radio_give)
         RPC_DEF(onewifi_wpa_request)
         RPC_DEF(onewifi_proc_owners)
+        RPC_DEF(onewifi_bus_send)
     } = 1;
 } = 55;

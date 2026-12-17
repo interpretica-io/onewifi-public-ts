@@ -9,8 +9,9 @@ OneWifi runs in a Docker container that has no network, on a
 mac80211_hwsim radio of its own. A station with wpa_supplicant runs in a
 second container on a second hwsim radio. The station sends what any
 device in radio range can send: association requests with extra
-elements and public action frames. The upstream builds are the
-known-bad control and the fixed builds run next to them.
+elements and public action frames. A local process without privileges
+sends he_bus messages to the bus sockets of OneWifi. The upstream builds
+are the known-bad control and the fixed builds run next to them.
 
 | Group | What it checks |
 |---|---|
@@ -18,13 +19,15 @@ known-bad control and the fixed builds run next to them.
 | deployment | the build set, the start and configuration of OneWifi, a station that connects with SAE and to an open VAP |
 | rsn | F-1: RSN elements shorter than the version field in an association request, on a WPA3 VAP and on an open VAP |
 | action | F-2: GAS Initial Requests too short for the fields OneWifi reads, before authentication |
+| bus | F-5: he_bus set requests whose value declares more bytes than the message holds, from user nobody |
+| race | F-4: the VAP set again 80 times, and with TSan the race of two walks of one hash map |
 
 Every DUT test runs for `build` in `vuln` (upstream develop f456b39) and
-`fixed` (develop with the two fixes), and the rsn and action tests also
-for `san` in `plain` and `asan`. A test reads what OneWifi logged
+`fixed` (develop with the fix branches, aob/all-fixes), and for `san` in
+`plain` and `asan`; race/vap_cycles also runs with `tsan` (D-18). A test reads what OneWifi logged
 (`ie_parse_rsn`, `get_gas_init_frame_evt_params`, `device_associated`),
 fails with `trace.target-not-reached` when the frame did not reach the
-code under test, and reports any AddressSanitizer error by kind and top
+code under test, and reports any sanitizer error by kind and top
 frame. Expected results are in `conf/trc.xml`.
 
 ## How it works
@@ -40,18 +43,21 @@ for the build set and the host baseline. The agent library
 - `onewifi_wpa_request`: speak the wpa_supplicant control protocol
   (D-7);
 - `onewifi_proc_owners`: the UIDs of every process, for the host
-  baseline.
+  baseline;
+- `onewifi_bus_send`: send bytes to a Unix socket in the DUT namespace
+  as user nobody (D-17).
 
-The frames are built on the engine (`onewifi-ts/lib/onewifi_ts_frames.c`).
-Two programs run with an argv array and no shell, each with a decision
-entry: `docker rm -f` for a container a killed run left (D-5), and the
-lab tool `ow_vap_security`, which sets the VAP security over the
-webconfig bus (D-6).
+The frames and the he_bus messages are built on the engine
+(`onewifi-ts/lib/onewifi_ts_frames.c`). Three programs run with an argv
+array and no shell, each with a decision entry: `docker rm -f` for a
+container a killed run left (D-5), the lab tool `ow_vap_security`, which
+sets the VAP security over the webconfig bus (D-6), and `setarch -R`,
+which starts the TSan builds (D-18).
 
 ## Build set
 
-`harness/build-lab.sh <up-src> <fixed-src> <out>` builds four OneWifi
-binaries (upstream and fixed, each plain and with ASan), ow_vap_security
+`harness/build-lab.sh <up-src> <fixed-src> <out>` builds six OneWifi
+binaries (upstream and fixed, each plain, with ASan and with TSan), ow_vap_security
 and wpa_supplicant, and stages `/nvram` and `/rdklogs` for the DUT. The
 header of the script lists what the source trees hold. `<out>` is
 `ONEWIFI_TS_BUILD` of the run (default `$HOME/aob/onewifi-ts-build`), the

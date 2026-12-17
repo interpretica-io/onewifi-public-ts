@@ -8,8 +8,10 @@ the runs of this suite. Status comes from runs, not from reading.
 |---|---|---|---|---|---|
 | F-1 | source/stats/wifi_monitor.c `ie_parse_rsn()` | CWE-191, CWE-125 | confirmed, fixed on aob/rsn-ie-short | ca0664d (7557598 on aob/all-fixes) | rsn/short_ie, rsn/short_ie_open |
 | F-2 | source/core/wifi_ctrl.c `get_gas_init_frame_evt_params()` | CWE-125 | confirmed, fixed on aob/public-action-len | eb999e0 (5a51141 on aob/all-fixes) | action/gas_init |
-| F-3 | he_bus `convert_he_bus_raw_data_to_buffer()`, `ipc_unix_send_data_and_wait_for_res()` | CWE-787, CWE-125 | confirmed at every start of an ASan build, local only, not fixed | none | deployment/dut_up san=asan |
-| F-4 | source/utils/collection.c `hash_map_get_next()` at start | CWE-362 (suspected) | seen once in 7 starts, not reproduced on demand | none | deployment/dut_up (one start) |
+| F-3 | he_bus `set_bus_object_payload_data()`, `convert_he_bus_raw_data_to_buffer()` | CWE-131, CWE-787, CWE-125 | confirmed at every start of an ASan build, fixed on aob/he-bus-lengths | 76ef95f (e8483c2 on aob/all-fixes) | deployment/dut_up san=asan |
+| F-4 | source/utils/collection.c `hash_map_get_next()`, walks of `radio->interface_map` in the HAL | CWE-362 | crash seen once in 7 starts; race confirmed with TSan, fixed on aob/hash-map-itr | 78f71a7 (9bb0854 on aob/all-fixes) | race/vap_cycles san=tsan, deployment/dut_up |
+| F-5 | he_bus `convert_buffer_to_raw_data()`, `convert_buffer_to_bus_data_object()` | CWE-125, CWE-130 | confirmed from a local unprivileged process, fixed on aob/he-bus-lengths | 722975f (102665e on aob/all-fixes) | bus/value_len |
+| F-6 | he_bus `ipc_unix_broadcast_server_start()` and `get_client_broadcast_fd()` | CWE-362 | TSan report on both builds, not fixed (Q-6) | none | race/vap_cycles san=tsan (artifact) |
 
 ## F-1 RSN element shorter than its version
 
@@ -68,23 +70,76 @@ The category-only frame (25 bytes) is dropped by the kernel (D-13).
 
 ## F-3 he_bus buffer sizes at start
 
-At every start the ASan build reports a heap-buffer-overflow WRITE in
-`convert_he_bus_raw_data_to_buffer()` and a READ in
-`ipc_unix_send_data_and_wait_for_res()`. Both come from OneWifi's own
-bus traffic at start, over local Unix sockets. No remote input reaches
-them, so the suite records them (TRC expected failure of dut_up asan) and
-filters them from the other tests (D-9). Not fixed here: he_bus is the
-platform bus of the BPI build only.
+At every start OneWifi sets a boolean over its own bus
+(`captive_portal_check()` → `bus_set()` → `he_bus_set_data()`).
+`set_bus_object_payload_data()` sizes the message with `raw_data_len`,
+and a scalar value carries 0 there. `convert_he_bus_raw_data_to_buffer()`
+still writes the value, so the write ends 1 byte past the buffer, and
+`send()` reads that byte too. The ASan build reports a heap-buffer-overflow
+WRITE in `convert_he_bus_raw_data_to_buffer()` and a READ in
+`ipc_unix_send_data_and_wait_for_res()`. A float is copied with the size
+of a double. The fix sizes a scalar by its type and copies a float by its
+own size. Verified: dut_up san=asan fails on the upstream build with the
+two reports and passes on the fixed one.
 
-## F-4 Crash in hash_map_get_next at start
+## F-4 Race on the iterator of a hash map
 
 One plain vuln start of seven ended with SIGSEGV at address 8 in the main
 thread, right after the HAL brought the VAP up again for the new
 configuration. The faulting instruction is `mov 0x8(%rax),%rdx` in
 `hash_map_get_next()` (collection.c:293): it reloads `map->itr` after the
-NULL check and reads `itr->next`. A NULL there after the check means
-another thread changed the iterator of the same map. The iterator lives
-in the map, so two threads that walk one map without a lock break each
-other. Six more starts of each plain build did not crash. Not fixed: no
-reproduction on demand, and no remote input starts it. The suite starts
-OneWifi a second time when this happens (D-15).
+NULL check and reads `itr->next`. The iterator lives in the map, one for
+all walks.
+
+race/vap_cycles sets the VAP 80 times in a row. In the first runs the
+plain and ASan builds did not crash in it: the window is a few
+instructions wide. In the full run of 2026-12-17 the upstream ASan build
+crashed there: "AddressSanitizer SEGV in hash_map_get_next while the VAP
+was set again". The fixed builds did not crash. The
+TSan builds (D-18) show the cause at every run of the upstream build:
+two threads write `map->itr` of `radio->interface_map` with no common
+lock, for example `update_hostap_interfaces()` on the main thread (under
+`hapd_lock`) against `prepare_interface_fdset()` on the netlink thread,
+and `get_interface_by_if_index()`, `get_interface_by_vap_index()` and
+`mgmt_fd_isset()` against each other. The fix reads `map->itr` once and
+atomically; a walk that finds it moved searches by value, as it already
+did. On the fixed TSan build no race between two walks remains, and the
+iteration passes. The suite still starts OneWifi a second time when a
+start crashes (D-15), because the fixed builds are not the only ones
+it runs.
+
+## F-5 he_bus value longer than the message
+
+The he_bus server of OneWifi listens on `/tmp/bus_unicast_routed` and
+`/tmp/bus_broadcast_routed`, both mode 0666 (he_bus_connection.c), so
+any local process can send it a message. The server allocates the
+message by the total length in its header. `convert_buffer_to_raw_data()`
+copies the length a string or bytes value declares, and the size of a
+scalar type, without a check against the bytes left.
+`convert_buffer_to_bus_data_object()` also passes on a remaining length
+9 bytes too large: it does not count the sub type, the data set flag and
+the status it has read. bus/value_len sends one set request as user
+nobody (UID 65534) from the mount namespace of the DUT (D-17):
+
+| Case | Value | Upstream plain | Upstream ASan | Fixed |
+|---|---|---|---|---|
+| valid | string of 4 bytes | parsed whole | no report | parsed whole |
+| over1 | string declares 5 bytes | parse ends 1 byte past the message | heap-buffer-overflow in `convert_buffer_to_raw_data` | refused |
+| over9 | string declares 13 bytes, within the 9 miscounted bytes | parse ends 9 bytes past | same | refused |
+| scalar | uint64 with no value bytes | parse ends 8 bytes past | same | refused |
+| far | string declares 64 MiB | SIGSEGV, OneWifi ends with status 139 | same report | refused |
+
+A local process without privileges stops the Wi-Fi of the gateway with
+one message, or reads heap bytes into a value that OneWifi then stores
+or forwards. The fix checks each value against the bytes left, counts the
+fields of the object, and reads a float by its own size.
+
+## F-6 he_bus map published without synchronization
+
+On both TSan builds, the thread that serves bus clients walks a hash map
+in `get_client_broadcast_fd()` while `ipc_unix_broadcast_server_start()`
+on another thread creates it (`hash_map_create()`, `queue_create()`).
+TSan sees no happens-before between the two. The walk can read a map
+whose fields are not yet written. No crash was seen. Not fixed here
+(Q-6): the race is in the start of the bus, apart from F-3 and F-5.
+

@@ -58,7 +58,7 @@
             <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="vap">sae</arg><notes /><results><result value="PASSED" /><result value="FAILED"><verdict>OneWifi ended with status 139 while it started</verdict></result></results></iter>
             <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="vap">sae</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer at start: heap-buffer-overflow in convert_he_bus_raw_data_to_buffer; heap-buffer-overflow in ipc_unix_send_data_and_wait_for_res</verdict></result><result value="FAILED"><verdict>OneWifi ended with status 1 while it started</verdict></result></results></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="vap">sae</arg><notes /><results><result value="PASSED" /><result value="FAILED"><verdict>OneWifi ended with status 139 while it started</verdict></result></results></iter>
-            <iter result="FAILED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="vap">sae</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer at start: heap-buffer-overflow in convert_he_bus_raw_data_to_buffer; heap-buffer-overflow in ipc_unix_send_data_and_wait_for_res</verdict></result><result value="FAILED"><verdict>OneWifi ended with status 1 while it started</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="vap">sae</arg><notes /><results><result value="PASSED" /><result value="FAILED"><verdict>OneWifi ended with status 1 while it started</verdict></result></results></iter>
           </test>
           <test name="smoke" type="script">
             <objective>Connect a station twice, with SAE or to the open VAP, and check what the monitor parsed</objective>
@@ -147,6 +147,54 @@
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="act_case_name">gas_dpp6</arg><notes /></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="act_case_name">gas_anqp</arg><notes /></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="act_case_name">gas_dpp</arg><notes /></iter>
+          </test>
+        </iter>
+      </test>
+      <test name="bus" type="package">
+        <objective>bus</objective>
+        <notes />
+        <iter result="PASSED">
+          <notes />
+          <test name="value_len" type="script">
+            <objective>Send a he_bus set request of a case to OneWifi as user nobody, then a valid one</objective>
+            <notes />
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="bus_case_name">valid</arg><notes /></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="bus_case_name">over1</arg><notes /><results><result value="FAILED"><verdict>he_bus parsed a value past the end of a bus message of over1</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="bus_case_name">over9</arg><notes /><results><result value="FAILED"><verdict>he_bus parsed a value past the end of a bus message of over9</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="bus_case_name">scalar</arg><notes /><results><result value="FAILED"><verdict>he_bus parsed a value past the end of a bus message of scalar</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="bus_case_name">far</arg><notes /><results><result value="FAILED"><verdict>OneWifi ended with status 139 on a bus message of far</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="bus_case_name">valid</arg><notes /></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="bus_case_name">over1</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in convert_buffer_to_raw_data on a bus message of over1</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="bus_case_name">over9</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in convert_buffer_to_raw_data on a bus message of over9</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="bus_case_name">scalar</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in convert_buffer_to_raw_data on a bus message of scalar</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="bus_case_name">far</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in convert_buffer_to_raw_data on a bus message of far</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="bus_case_name">valid</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="bus_case_name">over1</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="bus_case_name">over9</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="bus_case_name">scalar</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="bus_case_name">far</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="bus_case_name">valid</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="bus_case_name">over1</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="bus_case_name">over9</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="bus_case_name">scalar</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="bus_case_name">far</arg><notes /></iter>
+          </test>
+        </iter>
+      </test>
+      <test name="race" type="package">
+        <objective>race</objective>
+        <notes />
+        <iter result="PASSED">
+          <notes />
+          <test name="vap_cycles" type="script">
+            <objective>Set the VAP open and back to SAE a number of times, and check that OneWifi still runs after each</objective>
+            <notes />
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="cycles">40</arg><notes /><results><result value="PASSED" /><result value="FAILED"><verdict>OneWifi ended with status 139 while the VAP was set again</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="cycles">40</arg><notes /><results><result value="PASSED" /><result value="FAILED"><verdict>AddressSanitizer SEGV in hash_map_get_next while the VAP was set again</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">tsan</arg><arg name="cycles">40</arg><notes /><results><result value="FAILED"><verdict>ThreadSanitizer data race between two walks of one hash map while the VAP was set again</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="cycles">40</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="cycles">40</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">tsan</arg><arg name="cycles">40</arg><notes /></iter>
           </test>
         </iter>
       </test>

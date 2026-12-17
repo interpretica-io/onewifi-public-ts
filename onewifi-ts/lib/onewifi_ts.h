@@ -80,6 +80,10 @@ typedef enum onewifi_ts_line {
     ONEWIFI_TS_L_GAS_BAD,       /**< a GAS request refused */
     ONEWIFI_TS_L_GAS_ANQP,      /**< a GAS request taken as ANQP */
     ONEWIFI_TS_L_GAS_DPP,       /**< a GAS request taken as DPP */
+    ONEWIFI_TS_L_BUS_LEN,       /**< he_bus parsed a message: the bytes it
+                                     parsed and the length of the message */
+    ONEWIFI_TS_L_BUS_SHORT,     /**< he_bus refused a value longer than
+                                     the rest of the message (fixed) */
     ONEWIFI_TS_L_NUM
 } onewifi_ts_line;
 
@@ -103,15 +107,22 @@ typedef struct onewifi_ts_seen {
 typedef struct onewifi_ts_san {
     char        kind[64];
     char        top[128];
+    char        top_from[64];   /**< the caller of top */
+    char        prev[128];      /**< TSan: the first frame of the other
+                                     access, or "" */
+    char        prev_from[64];  /**< the caller of prev */
+    int         state;          /**< parser state, internal */
 } onewifi_ts_san;
 
-#define ONEWIFI_TS_MAX_SAN 8
+#define ONEWIFI_TS_MAX_SAN 32
 
 /** How OneWifi ended up after a test. */
 typedef struct onewifi_ts_outcome {
     bool            running;
     int             exit_code;  /**< exit status when not running, or -1 */
-    unsigned int    n_san;      /**< sanitizer reports, in order */
+    unsigned int    n_san;      /**< sanitizer reports, in order, one per
+                                     kind and top frame */
+    unsigned int    n_san_all;  /**< every report, with the repeats */
     onewifi_ts_san  san[ONEWIFI_TS_MAX_SAN];
 } onewifi_ts_outcome;
 
@@ -141,6 +152,7 @@ typedef struct onewifi_ts_ctx {
     bool                sta_radio;
     uint8_t             ap_mac[6];      /**< BSSID of the VAP */
     char                ctrl[128];      /**< control socket of the station */
+    int                 dut_pid;        /**< PID of the DUT container */
     unsigned int         start_retries; /**< starts of OneWifi to try again
                                              when it ends while it starts
                                              (F-4, D-13); 1 by default */
@@ -196,6 +208,13 @@ extern te_errno onewifi_ts_dut_start(onewifi_ts_ctx *ctx,
                                      onewifi_ts_vap_mode mode);
 
 /** Start the station: a radio, a container, wpa_supplicant in it. */
+/**
+ * Set the security of the VAP of a running OneWifi again (decision D-6):
+ * OneWifi applies it through the HAL and creates the VAP again.
+ */
+extern te_errno onewifi_ts_dut_set_vap(onewifi_ts_ctx *ctx,
+                                       onewifi_ts_vap_mode mode);
+
 extern te_errno onewifi_ts_sta_start(onewifi_ts_ctx *ctx);
 
 /**
@@ -326,7 +345,61 @@ extern int onewifi_ts_act_case_parse(const char *name);
 extern void onewifi_ts_act_body(onewifi_ts_act_case act_case,
                                 te_dbuf *body);
 
+/** Messages of the bus group: a he_bus set request with one value. */
+typedef enum onewifi_ts_bus_case {
+    ONEWIFI_TS_BUS_VALID = 0,   /**< a string of 4 bytes: control */
+    ONEWIFI_TS_BUS_OVER1,       /**< the string declares 5 bytes */
+    ONEWIFI_TS_BUS_OVER9,       /**< the string declares 13 bytes: within
+                                     the 9 bytes upstream miscounts */
+    ONEWIFI_TS_BUS_SCALAR,      /**< a uint64 with no value bytes */
+    ONEWIFI_TS_BUS_FAR,         /**< the string declares 64 MiB */
+} onewifi_ts_bus_case;
+
+/** Component name in the messages of the suite. */
+#define ONEWIFI_TS_BUS_COMPONENT "onewifi-ts"
+
+/** Parse a case name of package.xml, or return -1. */
+extern int onewifi_ts_bus_case_parse(const char *name);
+
+/** A whole he_bus message of a case, as the bus socket takes it. */
+extern void onewifi_ts_bus_msg(onewifi_ts_bus_case bus_case, te_dbuf *msg);
+
+/** What the he_bus parser of OneWifi logged about the messages. */
+typedef struct onewifi_ts_bus_parse {
+    unsigned int lines;         /**< "recv buff data len" lines */
+    unsigned int past;          /**< lines that parsed more than the
+                                     message held */
+    char         past_first[64];/**< the first of them: "parsed,length" */
+    unsigned int ours;          /**< lines with the length of our message */
+    unsigned int ours_parsed;   /**< bytes parsed of the last of them */
+} onewifi_ts_bus_parse;
+
+/**
+ * Read the "recv buff data len" lines of OneWifi.
+ *
+ * @param proc      OneWifi.
+ * @param msg_len   Length of the message of the test.
+ * @param timeout_ms    Time to wait for the first line.
+ * @param res       Result.
+ *
+ * @return TE_EPROTO when a line has another format (decision D-17).
+ */
+extern te_errno onewifi_ts_bus_parse_read(onewifi_ts_proc *proc,
+                                          unsigned int msg_len,
+                                          int timeout_ms,
+                                          onewifi_ts_bus_parse *res);
+
+/**
+ * Send a message to the unicast he_bus socket of OneWifi as user nobody,
+ * from the mount namespace of the DUT (decision D-17).
+ */
+extern te_errno onewifi_ts_bus_send(onewifi_ts_ctx *ctx, const te_dbuf *msg);
+
 /* ---- RPCs of agent/rpcs_onewifi: onewifi_ts_rpc.c ---- */
+
+extern te_errno rpc_onewifi_bus_send(rcf_rpc_server *rpcs, int pid,
+                                     const char *path, unsigned int uid,
+                                     const uint8_t *data, size_t len);
 
 extern te_errno rpc_onewifi_radio_new(rcf_rpc_server *rpcs, const char *name,
                                       int *radio_id, int *wiphy,

@@ -15,6 +15,9 @@
           - @ref onewifi-rsn - RSN elements of an association request
           - @ref onewifi-action - GAS Initial Requests from a station that
             is not associated
+          - @ref onewifi-bus - he_bus messages from a local process
+          - @ref onewifi-race - configuration of the VAP while the HAL
+            handles driver events
     -->
     <author mailto="maxim.menshikov@interpretica.io" />
     <session track_conf="silent">
@@ -39,6 +42,12 @@
         </run>
         <run>
             <package name="action" />
+        </run>
+        <run>
+            <package name="bus" />
+        </run>
+        <run>
+            <package name="race" />
         </run>
     </session>
 </package>

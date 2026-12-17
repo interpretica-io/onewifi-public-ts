@@ -94,6 +94,30 @@ rpc_onewifi_radio_give(rcf_rpc_server *rpcs, const char *phy, int pid,
 }
 
 te_errno
+rpc_onewifi_bus_send(rcf_rpc_server *rpcs, int pid, const char *path,
+                     unsigned int uid, const uint8_t *data, size_t len)
+{
+    tarpc_onewifi_bus_send_in  in;
+    tarpc_onewifi_bus_send_out out;
+
+    memset(&in, 0, sizeof(in));
+    memset(&out, 0, sizeof(out));
+    in.pid = pid;
+    in.path = (char *)path;
+    in.uid = uid;
+    in.data.data_val = (uint8_t *)data;
+    in.data.data_len = len;
+
+    rpcs->timeout = RPC_BASE_MS;
+    rcf_rpc_call(rpcs, "onewifi_bus_send", &in, &out);
+    CHECK_RETVAL_VAR_ERR_COND(onewifi_bus_send, out.retval, false,
+                              TE_RC(TE_TAPI, TE_ECORRUPTED), false);
+    TAPI_RPC_LOG(rpcs, onewifi_bus_send, "%zu bytes to %s of PID %d as %u",
+                 "%r", len, path, pid, uid, out.retval);
+    RETVAL_TE_ERRNO(onewifi_bus_send, out.retval);
+}
+
+te_errno
 rpc_onewifi_wpa_request(rcf_rpc_server *rpcs, const char *ctrl,
                         const char *cmd, int timeout_ms, te_string *reply)
 {

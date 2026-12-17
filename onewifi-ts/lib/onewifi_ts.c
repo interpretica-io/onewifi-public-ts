@@ -48,6 +48,9 @@
 static const char *san_env =
     "ASAN_OPTIONS=detect_leaks=0:halt_on_error=0:abort_on_error=0:"
     "handle_segv=1:print_cmdline=1";
+/* the TSan builds report every race and go on (decision D-18) */
+static const char *tsan_env =
+    "TSAN_OPTIONS=halt_on_error=0:report_signal_unsafe=0:history_size=4";
 
 /*
  * The lines of OneWifi the tests read (decision D-10). Each pattern with
@@ -58,7 +61,10 @@ static const char *ow_re[ONEWIFI_TS_L_NUM] = {
                             "bss enabled:1",
     [ONEWIFI_TS_L_CONF] = "decode_multivap_subdoc:[0-9]+: (decode success)",
     [ONEWIFI_TS_L_SAN] = "(ERROR: AddressSanitizer: [A-Za-z-]+|"
+                         "WARNING: ThreadSanitizer: [a-z -]+[a-z]|"
                          "#[0-9]+ 0x[0-9a-f]+ in [A-Za-z_][A-Za-z_0-9:]*|"
+                         "#[0-9]+ [A-Za-z_][A-Za-z_0-9:]* |"
+                         "Previous [a-z ]+ of size|"
                          "(allocated|freed|created) by|is located in)",
     [ONEWIFI_TS_L_ASSOC] = "device_associated:[0-9]+ (operating standard)",
     [ONEWIFI_TS_L_RSN_CIPHER] = "ie_parse_rsn:[0-9]+ cipher_suite\\[([^]]*)\\]",
@@ -82,6 +88,10 @@ static const char *ow_re[ONEWIFI_TS_L_NUM] = {
                               "back, length:([0-9]+)",
     [ONEWIFI_TS_L_GAS_DPP] = "dpp gas initial req frame received callback, "
                              "length:([0-9]+)",
+    [ONEWIFI_TS_L_BUS_LEN] = "recv buff data len:([0-9]+, actual "
+                             "len:[0-9]+)",
+    [ONEWIFI_TS_L_BUS_SHORT] = "Insufficient data: value (type:0x[0-9a-f]+ "
+                               "len:[0-9]+, remaining:[0-9]+)",
 };
 
 /* "aa:bb:cc:dd:ee:ff" of an address. */
@@ -145,7 +155,8 @@ onewifi_ts_ctx_init(onewifi_ts_ctx *ctx, const char *build, const char *san)
     te_errno rc;
 
     memset(ctx, 0, sizeof(*ctx));
-    if (!one_of(build, "vuln", "fixed") || !one_of(san, "asan", "plain"))
+    if (!one_of(build, "vuln", "fixed") ||
+        !(one_of(san, "asan", "plain") || strcmp(san, "tsan") == 0))
     {
         ERROR("unknown build: '%s' '%s'", build, san);
         return TE_RC(TE_TAPI, TE_EINVAL);
@@ -181,9 +192,9 @@ onewifi_ts_ctx_init(onewifi_ts_ctx *ctx, const char *build, const char *san)
         ERROR("cannot set up the agents: %r", rc);
         return rc;
     }
-    RING("onewifi-ts: OneWifi.%s%s, build set %s, image %s, IUT %s "
+    RING("onewifi-ts: OneWifi.%s.%s, build set %s, image %s, IUT %s "
          "(DUT radio and container), ATT %s (station radio and container)",
-         build, strcmp(san, "asan") == 0 ? ".asan" : "", ctx->root,
+         build, strcmp(san, "plain") == 0 ? "" : san, ctx->root,
          ctx->image, ctx->iut_ta, ctx->att_ta);
     return 0;
 }
@@ -193,8 +204,9 @@ onewifi_ts_build_name(const onewifi_ts_ctx *ctx)
 {
     static char name[64];
 
-    te_snprintf(name, sizeof(name), "OneWifi.%s%s", ctx->build,
-                strcmp(ctx->san, "asan") == 0 ? ".asan" : "");
+    te_snprintf(name, sizeof(name), "OneWifi.%s%s%s", ctx->build,
+                strcmp(ctx->san, "plain") == 0 ? "" : ".",
+                strcmp(ctx->san, "plain") == 0 ? "" : ctx->san);
     return name;
 }
 
@@ -461,6 +473,14 @@ dut_set_vap(onewifi_ts_ctx *ctx, onewifi_ts_vap_mode mode)
     return 0;
 }
 
+te_errno
+onewifi_ts_dut_set_vap(onewifi_ts_ctx *ctx, onewifi_ts_vap_mode mode)
+{
+    if (ctx->dut == NULL)
+        return TE_RC(TE_TAPI, TE_ENOENT);
+    return dut_set_vap(ctx, mode);
+}
+
 static te_errno
 dut_start_once(onewifi_ts_ctx *ctx, onewifi_ts_vap_mode mode)
 {
@@ -469,9 +489,15 @@ dut_start_once(onewifi_ts_ctx *ctx, onewifi_ts_vap_mode mode)
     char               src[300];
     char               prog[64];
     const char        *cmd[] = { "sleep", "infinity" };
-    const char        *env[] = { san_env };
+    const char        *env[] = { san_env, tsan_env };
     const char        *mounts[] = { mount };
     const char        *extra[] = { "-w", "/tmp" };
+    /*
+     * TSan of gcc 13 cannot map its shadow memory with the address space
+     * randomisation of the lab kernel (6.8, 32 random bits): setarch -R
+     * turns it off for OneWifi only (decision D-18).
+     */
+    const char        *argv_tsan[] = { "setarch", "x86_64", "-R", prog };
     const char        *argv[] = { prog };
     static const struct { const char *from; const char *to; } copy[] = {
         { "rootfs/nvram", "/nvram" },
@@ -534,7 +560,10 @@ dut_start_once(onewifi_ts_ctx *ctx, onewifi_ts_vap_mode mode)
 
     rc = container_pid(ctx->dut, &pid);
     if (rc == 0)
+    {
+        ctx->dut_pid = pid;
         rc = dut_log_links(ctx, pid);
+    }
     if (rc == 0)
         rc = rpc_onewifi_radio_give(ctx->iut, ONEWIFI_TS_PHY_AP, pid,
                                     "wlan0", "brlan0");
@@ -548,8 +577,12 @@ dut_start_once(onewifi_ts_ctx *ctx, onewifi_ts_vap_mode mode)
      * "OneWifi" (is_server_process(), decision D-6) */
     te_strlcpy(prog, "/owts-bin/", sizeof(prog));
     te_strlcat(prog, onewifi_ts_build_name(ctx), sizeof(prog));
-    rc = proc_start(ctx->dut, &ctx->ow, "OneWifi", argv, TE_ARRAY_LEN(argv),
-                    ow_re);
+    if (strcmp(ctx->san, "tsan") == 0)
+        rc = proc_start(ctx->dut, &ctx->ow, "OneWifi", argv_tsan,
+                        TE_ARRAY_LEN(argv_tsan), ow_re);
+    else
+        rc = proc_start(ctx->dut, &ctx->ow, "OneWifi", argv,
+                        TE_ARRAY_LEN(argv), ow_re);
     if (rc != 0)
         return rc;
     if (!onewifi_ts_wait_line(&ctx->ow, ONEWIFI_TS_L_VAP_UP, VAP_UP_MS))
@@ -934,36 +967,112 @@ frame_skipped(const char *func)
  * stack runs to the first line that is not a frame, and the first frame
  * of that stack that is not a helper is the top.
  */
+/* The places a report names, in the order they come (san_parse_line()). */
+enum san_state {
+    SAN_TOP = 0,        /* the first frame of the access */
+    SAN_TOP_FROM,       /* its caller */
+    SAN_WAIT_PREV,      /* TSan: the "Previous ..." line */
+    SAN_PREV,           /* the first frame of the other access */
+    SAN_PREV_FROM,      /* its caller */
+    SAN_DONE,
+};
+
+/* The function of a frame line: "#0 0x... in func" (ASan), "#0 func " (TSan) */
+static bool
+san_frame_func(const char *line, char *func, size_t size)
+{
+    const char *in = strstr(line, " in ");
+
+    if (in != NULL)
+        in += strlen(" in ");
+    else if ((in = strchr(line, ' ')) != NULL && strncmp(in + 1, "0x", 2) != 0)
+        in++;
+    else
+        return false;
+    te_strlcpy(func, in, size);
+    func[strcspn(func, " ")] = '\0';
+    return func[0] != '\0';
+}
+
 static void
 san_parse_line(onewifi_ts_outcome *out, const char *line, bool *in_stack)
 {
-    static const char *err = "ERROR: AddressSanitizer: ";
+    static const char *hdr[] = { "ERROR: AddressSanitizer: ",
+                                 "WARNING: ThreadSanitizer: " };
     onewifi_ts_san    *cur;
-    const char        *in;
+    char               func[128];
+    unsigned int       i;
 
-    if (strncmp(line, err, strlen(err)) == 0)
+    for (i = 0; i < TE_ARRAY_LEN(hdr); i++)
     {
-        if (out->n_san < ONEWIFI_TS_MAX_SAN)
+        if (strncmp(line, hdr[i], strlen(hdr[i])) != 0)
+            continue;
+        out->n_san_all++;
+        *in_stack = out->n_san < ONEWIFI_TS_MAX_SAN;
+        if (*in_stack)
         {
             cur = &out->san[out->n_san++];
-            te_strlcpy(cur->kind, line + strlen(err), sizeof(cur->kind));
-            cur->top[0] = '\0';
+            memset(cur, 0, sizeof(*cur));
+            te_strlcpy(cur->kind, line + strlen(hdr[i]), sizeof(cur->kind));
+            cur->state = SAN_TOP;
         }
-        *in_stack = true;
+        return;
+    }
+    if (out->n_san == 0 || !*in_stack)
+        return;
+    cur = &out->san[out->n_san - 1];
+    if (strncmp(line, "Previous ", strlen("Previous ")) == 0)
+    {
+        if (cur->state <= SAN_WAIT_PREV)
+            cur->state = SAN_PREV;
         return;
     }
     if (line[0] != '#')
     {
+        /* allocation, free or thread creation stacks: not an access */
         *in_stack = false;
         return;
     }
-    in = strstr(line, " in ");
-    if (!*in_stack || out->n_san == 0 || in == NULL)
+    if (!san_frame_func(line, func, sizeof(func)) || frame_skipped(func))
         return;
-    cur = &out->san[out->n_san - 1];
-    in += strlen(" in ");
-    if (cur->top[0] == '\0' && !frame_skipped(in))
-        te_strlcpy(cur->top, in, sizeof(cur->top));
+    switch (cur->state)
+    {
+        case SAN_TOP:
+            te_strlcpy(cur->top, func, sizeof(cur->top));
+            cur->state = SAN_TOP_FROM;
+            break;
+        case SAN_TOP_FROM:
+            te_strlcpy(cur->top_from, func, sizeof(cur->top_from));
+            cur->state = SAN_WAIT_PREV;
+            break;
+        case SAN_PREV:
+            te_strlcpy(cur->prev, func, sizeof(cur->prev));
+            cur->state = SAN_PREV_FROM;
+            break;
+        case SAN_PREV_FROM:
+            te_strlcpy(cur->prev_from, func, sizeof(cur->prev_from));
+            cur->state = SAN_DONE;
+            break;
+        default:
+            return;
+    }
+    if (cur->state != SAN_DONE)
+        return;
+    /* TSan reports one race again for each pair of stacks: keep one per
+     * pair of places */
+    for (i = 0; i + 1 < out->n_san; i++)
+    {
+        if (strcmp(out->san[i].kind, cur->kind) == 0 &&
+            strcmp(out->san[i].top, cur->top) == 0 &&
+            strcmp(out->san[i].top_from, cur->top_from) == 0 &&
+            strcmp(out->san[i].prev, cur->prev) == 0 &&
+            strcmp(out->san[i].prev_from, cur->prev_from) == 0)
+        {
+            out->n_san--;
+            *in_stack = false;
+            break;
+        }
+    }
 }
 
 void
@@ -1051,9 +1160,19 @@ onewifi_ts_outcome_log(const onewifi_ts_outcome *out)
     te_string_append(&s, "OneWifi %s", out->running ? "running" : "ended");
     if (!out->running)
         te_string_append(&s, ", exit status %d", out->exit_code);
+    if (out->n_san_all > 0)
+        te_string_append(&s, "\n%u sanitizer reports, %u places",
+                         out->n_san_all, out->n_san);
     for (i = 0; i < out->n_san; i++)
-        te_string_append(&s, "\nAddressSanitizer %s in %s", out->san[i].kind,
+    {
+        te_string_append(&s, "\n%s in %s", out->san[i].kind,
                          out->san[i].top[0] != '\0' ? out->san[i].top : "?");
+        if (out->san[i].top_from[0] != '\0')
+            te_string_append(&s, " from %s", out->san[i].top_from);
+        if (out->san[i].prev[0] != '\0')
+            te_string_append(&s, ", against %s from %s", out->san[i].prev,
+                             out->san[i].prev_from);
+    }
     TEST_ARTIFACT("%s", te_string_value(&s));
     te_string_free(&s);
 }
@@ -1100,4 +1219,73 @@ onewifi_ts_issues_by_dir(const tapi_kernel_issues *src,
                         (int)(slash - is->subject), is->subject);
         tapi_kernel_issues_add(dst, is->check, dir, "%s", is->subject);
     }
+}
+
+/* The unicast he_bus socket of OneWifi, and user nobody. */
+#define BUS_SOCKET  "/tmp/bus_unicast_routed"
+#define BUS_UID     65534
+
+te_errno
+onewifi_ts_bus_send(onewifi_ts_ctx *ctx, const te_dbuf *msg)
+{
+    if (ctx->dut_pid <= 0)
+        return TE_RC(TE_TAPI, TE_ENOENT);
+    return rpc_onewifi_bus_send(ctx->iut, ctx->dut_pid, BUS_SOCKET, BUS_UID,
+                                msg->ptr, msg->len);
+}
+
+/*
+ * The one parser of the he_bus summary line (decision D-17): "<parsed>,
+ * actual len:<length>", the group of ONEWIFI_TS_L_BUS_LEN. Any other
+ * format is an error, not an empty result.
+ */
+te_errno
+onewifi_ts_bus_parse_read(onewifi_ts_proc *proc, unsigned int msg_len,
+                          int timeout_ms, onewifi_ts_bus_parse *res)
+{
+    tapi_job_buffer_t buf = TAPI_JOB_BUFFER_INIT;
+    te_errno          rc = 0;
+    unsigned int      parsed;
+    unsigned int      len;
+    char              tail;
+
+    memset(res, 0, sizeof(*res));
+    if (proc->job.job == NULL || proc->line[ONEWIFI_TS_L_BUS_LEN] == NULL)
+        return TE_RC(TE_TAPI, TE_ENOENT);
+    while (tapi_job_receive(TAPI_JOB_CHANNEL_SET(
+                                proc->line[ONEWIFI_TS_L_BUS_LEN]),
+                            timeout_ms, &buf) == 0)
+    {
+        if (buf.data.len > 0 && !buf.eos)
+        {
+            if (sscanf(buf.data.ptr, "%u, actual len:%u%c", &parsed, &len,
+                       &tail) != 2)
+            {
+                ERROR("he_bus summary line of an unknown format: '%s'",
+                      buf.data.ptr);
+                rc = TE_RC(TE_TAPI, TE_EPROTO);
+            }
+            else
+            {
+                res->lines++;
+                if (parsed > len)
+                {
+                    if (res->past == 0)
+                        te_snprintf(res->past_first,
+                                    sizeof(res->past_first), "%u,%u",
+                                    parsed, len);
+                    res->past++;
+                }
+                if (len == msg_len)
+                {
+                    res->ours++;
+                    res->ours_parsed = parsed;
+                }
+            }
+        }
+        te_string_reset(&buf.data);
+        timeout_ms = 100;
+    }
+    te_string_free(&buf.data);
+    return rc;
 }

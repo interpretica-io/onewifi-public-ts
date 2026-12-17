@@ -13,6 +13,8 @@
 | Category-only public action frame | F-2 | rejected: the kernel drops it (D-13) |
 | GAS request while associated with PMF | F-2 | rejected: the frames do not reach the HAL (D-13) |
 | Flood of association requests with a short RSN element | T-3 | rejected for now: the hwsim medium has no airtime limit, so a rate result would not carry over to a radio |
-| he_bus messages from a local client | F-3, T-4 | rejected: local trust boundary, outside the radio threat model |
+| he_bus set request whose value is longer than the message, from a local unprivileged process | F-5, T-6 | bus/value_len over1, over9, scalar, far |
+| Valid he_bus set request | REQ-BUS-2 | bus/value_len valid (control) |
 | Passphrase file modes | T-5 | deployment/install_manifest |
-| Race on the hash map iterator | F-4 | rejected until Q-2 has a reproduction |
+| Race on the hash map iterator: the VAP set again many times, plain, ASan and TSan | F-4 | race/vap_cycles |
+| Creation of the he_bus broadcast map against its first walk | F-6 | logged by race/vap_cycles san=tsan, no test of its own (Q-6) |

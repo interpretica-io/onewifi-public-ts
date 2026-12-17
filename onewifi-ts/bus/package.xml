@@ -1,0 +1,37 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>he_bus messages from a local process</description>
+    <!-- @page onewifi-bus he_bus messages from a local process
+          @objective OneWifi serves its bus on Unix sockets of mode 0666 in
+          /tmp, so any local process can send it a message. The tests send
+          a set request whose value declares more bytes than the message
+          holds, as user nobody, and a valid request as the control, on
+          the upstream OneWifi (the known-bad control) and the fixed one,
+          each plain and with ASan.
+          @par Requirements: REQ-BUS-1, REQ-BUS-2, REQ-AV-1, REQ-AV-2;
+          finding F-5
+    -->
+    <author mailto="maxim.menshikov@interpretica.io" />
+    <session track_conf="silent">
+        <run name="value_len">
+            <script name="value_len">
+                <objective>Send a he_bus set request of a case to OneWifi as user nobody, then a valid one. @par Requirements: REQ-BUS-1, REQ-BUS-2, REQ-AV-1, REQ-AV-2; F-5 @md</objective>
+            </script>
+            <arg name="build">
+                <value>vuln</value>
+                <value>fixed</value>
+            </arg>
+            <arg name="san">
+                <value>plain</value>
+                <value>asan</value>
+            </arg>
+            <arg name="bus_case_name">
+                <value>valid</value>
+                <value>over1</value>
+                <value>over9</value>
+                <value>scalar</value>
+                <value>far</value>
+            </arg>
+        </run>
+    </session>
+</package>
