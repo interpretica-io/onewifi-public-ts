@@ -6,12 +6,12 @@ the runs of this suite. Status comes from runs, not from reading.
 
 | ID | Component | CWE | Status | Fix | Tests |
 |---|---|---|---|---|---|
-| F-1 | source/stats/wifi_monitor.c `ie_parse_rsn()` | CWE-191, CWE-125 | confirmed, fixed on aob/rsn-ie-short | ca0664d (7557598 on aob/all-fixes) | rsn/short_ie, rsn/short_ie_open |
-| F-2 | source/core/wifi_ctrl.c `get_gas_init_frame_evt_params()` | CWE-125 | confirmed, fixed on aob/public-action-len | eb999e0 (5a51141 on aob/all-fixes) | action/gas_init |
-| F-3 | he_bus `set_bus_object_payload_data()`, `convert_he_bus_raw_data_to_buffer()` | CWE-131, CWE-787, CWE-125 | confirmed at every start of an ASan build, fixed on aob/he-bus-lengths | 76ef95f (e8483c2 on aob/all-fixes) | deployment/dut_up san=asan |
-| F-4 | source/utils/collection.c `hash_map_get_next()`, walks of `radio->interface_map` in the HAL | CWE-362 | crash seen once in 7 starts; race confirmed with TSan, fixed on aob/hash-map-itr | 78f71a7 (9bb0854 on aob/all-fixes) | race/vap_cycles san=tsan, deployment/dut_up |
-| F-5 | he_bus `convert_buffer_to_raw_data()`, `convert_buffer_to_bus_data_object()` | CWE-125, CWE-130 | confirmed from a local unprivileged process, fixed on aob/he-bus-lengths | 722975f (102665e on aob/all-fixes) | bus/value_len |
-| F-6 | he_bus `ipc_unix_broadcast_server_start()` and `get_client_broadcast_fd()` | CWE-362, CWE-416 | TSan report, fixed on aob/he-bus-map | fc2e0b8 (277bf5e on aob/all-fixes) | race/bus_clients |
+| F-1 | source/stats/wifi_monitor.c `ie_parse_rsn()` | CWE-191, CWE-125 | confirmed, fixed on aob/rsn-ie-short | ca0664d (7f45e56 on aob/all-fixes) | rsn/short_ie, rsn/short_ie_open |
+| F-2 | source/core/wifi_ctrl.c `get_gas_init_frame_evt_params()` | CWE-125 | confirmed, fixed on aob/public-action-len | 05d8da7 (e9fc317 on aob/all-fixes) | action/gas_init |
+| F-3 | he_bus `set_bus_object_payload_data()`, `convert_he_bus_raw_data_to_buffer()` | CWE-131, CWE-787, CWE-125 | confirmed at every start of an ASan build, fixed on aob/he-bus-lengths | 76ef95f (3e589cb on aob/all-fixes) | deployment/dut_up san=asan |
+| F-4 | source/utils/collection.c `hash_map_get_next()`, walks of `radio->interface_map` in the HAL | CWE-362 | crash seen once in 7 starts; race confirmed with TSan, fixed on aob/hash-map-itr | c8725e3 (638ecd4 on aob/all-fixes) | race/vap_cycles san=tsan, deployment/dut_up |
+| F-5 | he_bus `convert_buffer_to_raw_data()`, `convert_buffer_to_bus_data_object()` | CWE-125, CWE-130 | confirmed from a local unprivileged process, fixed on aob/he-bus-lengths | 1ec96f2 (b8465c4 on aob/all-fixes) | bus/value_len |
+| F-6 | he_bus `ipc_unix_broadcast_server_start()` and `get_client_broadcast_fd()` | CWE-362, CWE-416 | TSan report, fixed on aob/he-bus-map | ea3adf5 (cae7220 on aob/all-fixes) | race/bus_clients |
 
 ## F-1 RSN element shorter than its version
 
