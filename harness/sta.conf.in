@@ -1,0 +1,29 @@
+# Station of the onewifi-ts peer and attacker roles (harness/build-lab.sh
+# fills in the passphrase). The control socket directory is bound to the
+# same path on the ATT agent, which speaks the control protocol over it
+# (decision D-7).
+ctrl_interface=/run/onewifi-ts
+update_config=0
+ap_scan=1
+sae_pwe=2
+
+# 0: the private VAP as deployed, WPA3-Personal with SAE
+network={
+	ssid="onewifi-ts"
+	key_mgmt=SAE SAE-EXT-KEY
+	sae_password="@PASS@"
+	ieee80211w=2
+	proto=RSN
+	pairwise=CCMP GCMP-256
+	group=CCMP GCMP-256
+	scan_freq=2437
+	disabled=1
+}
+
+# 1: the same VAP switched to open
+network={
+	ssid="onewifi-ts"
+	key_mgmt=NONE
+	scan_freq=2437
+	disabled=1
+}

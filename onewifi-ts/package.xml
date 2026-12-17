@@ -1,0 +1,44 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>rdkcentral/OneWifi: frames of stations in radio range</description>
+    <!-- @page onewifi-ts OneWifi Test Suite
+          @objective Robustness and security suite for OneWifi, the Wi-Fi
+          manager of RDK-B (rdkcentral/OneWifi with rdk-wifi-hal and the
+          hostap of rdk-wifi-libhostap), as the RDK-B BPI target builds and
+          runs it. The DUT runs in a container with its own mac80211_hwsim
+          radio; the station of the attacker runs in another container with
+          a radio on the same medium. The upstream builds are the known-bad
+          control, the fixed builds run next to them.
+          @par Test Groups:
+          - @ref onewifi-host-baseline - posture of the agent
+          - @ref onewifi-deployment - OneWifi as RDK-B runs it
+          - @ref onewifi-rsn - RSN elements of an association request
+          - @ref onewifi-action - GAS Initial Requests from a station that
+            is not associated
+    -->
+    <author mailto="maxim.menshikov@interpretica.io" />
+    <session track_conf="silent">
+        <prologue>
+            <script name="prologue">
+                <objective>Check the agent topology, Docker and mac80211_hwsim, make the control socket directory. @md</objective>
+            </script>
+        </prologue>
+        <epilogue>
+            <script name="epilogue">
+                <objective>Remove the containers and radios a killed test left. @md</objective>
+            </script>
+        </epilogue>
+        <run>
+            <package name="host-baseline" />
+        </run>
+        <run>
+            <package name="deployment" />
+        </run>
+        <run>
+            <package name="rsn" />
+        </run>
+        <run>
+            <package name="action" />
+        </run>
+    </session>
+</package>

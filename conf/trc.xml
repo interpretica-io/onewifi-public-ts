@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<trc_db>
+  <test name="onewifi-ts" type="package">
+    <objective>rdkcentral/OneWifi: frames of stations in radio range</objective>
+    <notes />
+    <iter result="PASSED">
+      <notes />
+      <test name="prologue" type="script">
+        <objective>Check the agent topology, Docker and mac80211_hwsim</objective>
+        <notes />
+        <iter result="PASSED"><notes /></iter>
+      </test>
+      <test name="epilogue" type="script">
+        <objective>Remove the containers and radios a killed test left</objective>
+        <notes />
+        <iter result="PASSED"><notes /></iter>
+      </test>
+      <test name="host-baseline" type="package">
+        <objective>host-baseline</objective>
+        <notes />
+        <iter result="PASSED">
+          <notes />
+          <test name="accounts" type="script">
+            <objective>Audit /etc/passwd and /etc/shadow with tapi_fs_accounts_audit()</objective>
+            <notes />
+            <iter result="PASSED"><notes /></iter>
+          </test>
+          <test name="account_integrity" type="script">
+            <objective>Cross-check the accounts and the owners of the files under the roots</objective>
+            <notes />
+            <iter result="FAILED"><arg name="roots_param">/etc,/usr/bin,/usr/sbin</arg><notes /><results><result value="FAILED"><verdict>fs.owner: /usr/bin</verdict></result></results></iter>
+          </test>
+          <test name="fs_perm" type="script">
+            <objective>Check the permissions of a tree with tapi_fs_perm_check()</objective>
+            <notes />
+            <iter result="FAILED"><arg name="roots_param">/etc,/usr/bin,/usr/sbin</arg><notes /><results><result value="FAILED"><verdict>fs.owner: /usr/bin; fs.setgid: /usr/sbin; fs.setuid: /usr/bin; fs.setuid: /usr/sbin</verdict></result></results></iter>
+          </test>
+          <test name="proc_owners" type="script">
+            <objective>Read the UIDs of every process with the onewifi_proc_owners RPC</objective>
+            <notes />
+            <iter result="PASSED"><arg name="allow">sudo,su,pkexec,unix_chkpwd,polkit-agent-he,fusermount3,newgrp</arg><notes /></iter>
+          </test>
+        </iter>
+      </test>
+      <test name="deployment" type="package">
+        <objective>deployment</objective>
+        <notes />
+        <iter result="PASSED">
+          <notes />
+          <test name="install_manifest" type="script">
+            <objective>Check every entry of the build set with tapi_fs, the files with the passphrase for mode 0600, and a control entry that must be missing</objective>
+            <notes />
+            <iter result="PASSED"><notes /></iter>
+          </test>
+          <test name="dut_up" type="script">
+            <objective>Start OneWifi in a fresh container, configure the VAP over the webconfig bus and check that it runs with no memory error</objective>
+            <notes />
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="vap">sae</arg><notes /><results><result value="PASSED" /><result value="FAILED"><verdict>OneWifi ended with status 139 while it started</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="vap">sae</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer at start: heap-buffer-overflow in convert_he_bus_raw_data_to_buffer; heap-buffer-overflow in ipc_unix_send_data_and_wait_for_res</verdict></result><result value="FAILED"><verdict>OneWifi ended with status 1 while it started</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="vap">sae</arg><notes /><results><result value="PASSED" /><result value="FAILED"><verdict>OneWifi ended with status 139 while it started</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="vap">sae</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer at start: heap-buffer-overflow in convert_he_bus_raw_data_to_buffer; heap-buffer-overflow in ipc_unix_send_data_and_wait_for_res</verdict></result><result value="FAILED"><verdict>OneWifi ended with status 1 while it started</verdict></result></results></iter>
+          </test>
+          <test name="smoke" type="script">
+            <objective>Connect a station twice, with SAE or to the open VAP, and check what the monitor parsed</objective>
+            <notes />
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="vap">sae</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="vap">open</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="vap">sae</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="vap">open</arg><notes /></iter>
+          </test>
+        </iter>
+      </test>
+      <test name="rsn" type="package">
+        <objective>rsn</objective>
+        <notes />
+        <iter result="PASSED">
+          <notes />
+          <test name="short_ie" type="script">
+            <objective>Associate with SAE and an extra RSN element of a case</objective>
+            <notes />
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="vap">sae</arg><arg name="rsn_case_name">valid</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len2</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len1</arg><arg name="edge_cnt">480</arg><notes /><results><result value="FAILED"><verdict>ie_parse_rsn read the RSN version past an element of 1 byte</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len0_near</arg><arg name="edge_cnt">480</arg><notes /><results><result value="FAILED"><verdict>ie_parse_rsn read the AKM and the capabilities past an element of 0 bytes</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len0_edge</arg><arg name="edge_cnt">480</arg><notes /><results><result value="FAILED"><verdict>ie_parse_rsn parsed an RSN element shorter than the version</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len0_far</arg><arg name="edge_cnt">480</arg><notes /><results><result value="FAILED"><verdict>OneWifi ended with status 139 on an RSN element of len0_far</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="vap">sae</arg><arg name="rsn_case_name">valid</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len2</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len1</arg><arg name="edge_cnt">480</arg><notes /><results><result value="FAILED"><verdict>ie_parse_rsn read the RSN version past an element of 1 byte</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len0_near</arg><arg name="edge_cnt">480</arg><notes /><results><result value="FAILED"><verdict>ie_parse_rsn read the AKM and the capabilities past an element of 0 bytes</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len0_edge</arg><arg name="edge_cnt">480</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer stack-buffer-overflow in ie_parse_rsn on an RSN element of len0_edge</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len0_far</arg><arg name="edge_cnt">480</arg><notes /><results><result value="FAILED"><verdict>ie_parse_rsn parsed an RSN element shorter than the version</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="vap">sae</arg><arg name="rsn_case_name">valid</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len2</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len1</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len0_near</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len0_edge</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len0_far</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="vap">sae</arg><arg name="rsn_case_name">valid</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len2</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len1</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len0_near</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len0_edge</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="vap">sae</arg><arg name="rsn_case_name">len0_far</arg><arg name="edge_cnt">480</arg><notes /></iter>
+          </test>
+          <test name="short_ie_open" type="script">
+            <objective>Associate with no key to an open VAP and an RSN element of a case</objective>
+            <notes />
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="vap">open</arg><arg name="rsn_case_name">valid</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="vap">open</arg><arg name="rsn_case_name">len0_near</arg><arg name="edge_cnt">480</arg><notes /><results><result value="FAILED"><verdict>ie_parse_rsn read the AKM and the capabilities past an element of 0 bytes</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="vap">open</arg><arg name="rsn_case_name">len0_far</arg><arg name="edge_cnt">480</arg><notes /><results><result value="FAILED"><verdict>OneWifi ended with status 139 on an RSN element of len0_far</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="vap">open</arg><arg name="rsn_case_name">valid</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="vap">open</arg><arg name="rsn_case_name">len0_near</arg><arg name="edge_cnt">480</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="vap">open</arg><arg name="rsn_case_name">len0_far</arg><arg name="edge_cnt">480</arg><notes /></iter>
+          </test>
+        </iter>
+      </test>
+      <test name="action" type="package">
+        <objective>action</objective>
+        <notes />
+        <iter result="PASSED">
+          <notes />
+          <test name="gas_init" type="script">
+            <objective>Send the GAS Initial Request of a case, then a valid ANQP request</objective>
+            <notes />
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="act_case_name">gas_empty</arg><notes /><results><result value="FAILED"><verdict>get_gas_init_frame_evt_params read the advertisement element past a GAS request of 0 bytes</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="act_case_name">gas_token</arg><notes /><results><result value="FAILED"><verdict>get_gas_init_frame_evt_params read the advertisement element past a GAS request of 1 bytes</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="act_case_name">gas_adv0</arg><notes /><results><result value="FAILED"><verdict>an ANQP request was accepted with an advertisement element of 0 bytes</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="act_case_name">gas_dpp6</arg><notes /><results><result value="FAILED"><verdict>a DPP request was accepted from bytes past an advertisement element of 6 bytes</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="act_case_name">gas_anqp</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="act_case_name">gas_dpp</arg><notes /></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="act_case_name">gas_empty</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in get_gas_init_frame_evt_params on a GAS request of gas_empty</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="act_case_name">gas_token</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in get_gas_init_frame_evt_params on a GAS request of gas_token</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="act_case_name">gas_adv0</arg><notes /><results><result value="FAILED"><verdict>an ANQP request was accepted with an advertisement element of 0 bytes</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="act_case_name">gas_dpp6</arg><notes /><results><result value="FAILED"><verdict>a DPP request was accepted from bytes past an advertisement element of 6 bytes</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="act_case_name">gas_anqp</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="act_case_name">gas_dpp</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="act_case_name">gas_empty</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="act_case_name">gas_token</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="act_case_name">gas_adv0</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="act_case_name">gas_dpp6</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="act_case_name">gas_anqp</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="act_case_name">gas_dpp</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="act_case_name">gas_empty</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="act_case_name">gas_token</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="act_case_name">gas_adv0</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="act_case_name">gas_dpp6</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="act_case_name">gas_anqp</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="act_case_name">gas_dpp</arg><notes /></iter>
+          </test>
+        </iter>
+      </test>
+    </iter>
+  </test>
+</trc_db>

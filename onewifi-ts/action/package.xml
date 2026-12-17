@@ -1,0 +1,39 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>GAS Initial Requests from a station that is not associated</description>
+    <!-- @page onewifi-action GAS Initial Requests from a station that is not associated
+          @objective OneWifi parses every public action frame the radio
+          receives, from any station in range, before association. The
+          tests send GAS Initial Requests shorter than their fields or with
+          an Advertisement Protocol element shorter than its tuple, and a
+          valid ANQP and DPP request as the controls of the handlers, on
+          the upstream OneWifi (the known-bad control) and the fixed one,
+          each plain and with ASan.
+          @par Requirements: REQ-GAS-1, REQ-GAS-2, REQ-GAS-3, REQ-AV-1,
+          REQ-AV-2; finding F-2
+    -->
+    <author mailto="maxim.menshikov@interpretica.io" />
+    <session track_conf="silent">
+        <run name="gas_init">
+            <script name="gas_init">
+                <objective>Send the GAS Initial Request of a case, then a valid ANQP request. @par Requirements: REQ-GAS-1, REQ-GAS-2, REQ-GAS-3, REQ-AV-1, REQ-AV-2; F-2 @md</objective>
+            </script>
+            <arg name="build">
+                <value>vuln</value>
+                <value>fixed</value>
+            </arg>
+            <arg name="san">
+                <value>plain</value>
+                <value>asan</value>
+            </arg>
+            <arg name="act_case_name">
+                <value>gas_empty</value>
+                <value>gas_token</value>
+                <value>gas_adv0</value>
+                <value>gas_dpp6</value>
+                <value>gas_anqp</value>
+                <value>gas_dpp</value>
+            </arg>
+        </run>
+    </session>
+</package>

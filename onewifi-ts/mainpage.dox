@@ -1,0 +1,15 @@
+/**
+@mainpage onewifi-ts
+
+Test suite for rdkcentral/OneWifi on mac80211_hwsim radios. OneWifi runs
+in a container of the IUT agent; a wpa_supplicant station runs in a
+container of the ATT agent and sends the frames of a device in radio
+range.
+
+- @ref onewifi-host-baseline: posture of the IUT host.
+- deployment: build set, start, configuration, a station that connects.
+- rsn: RSN elements shorter than the version field (F-1).
+- action: GAS Initial Requests too short for their fields (F-2).
+
+The requirements, decisions and findings are in docs/.
+*/

@@ -1,0 +1,48 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>OneWifi as RDK-B runs it</description>
+    <!-- @page onewifi-deployment OneWifi as RDK-B runs it
+          @objective The build set of the run, OneWifi started in a fresh
+          container with the /nvram of the BPI target and its own radio,
+          the VAP configured over the webconfig bus, and clients that
+          connect as the typical use.
+          @par Requirements: REQ-DEP-1..6, REQ-AV-1; findings F-3, F-4
+    -->
+    <author mailto="maxim.menshikov@interpretica.io" />
+    <session track_conf="silent">
+        <run name="install_manifest">
+            <script name="install_manifest">
+                <objective>Check every entry of the build set with tapi_fs, the files with the passphrase for mode 0600, and a control entry that must be missing. @par Requirements: REQ-DEP-1 @md</objective>
+            </script>
+        </run>
+        <run name="dut_up">
+            <script name="dut_up">
+                <objective>Start OneWifi in a fresh container, configure the VAP over the webconfig bus and check that it runs with no memory error. @par Requirements: REQ-DEP-2, REQ-DEP-3, REQ-DEP-5, REQ-DEP-6; F-3, F-4 @md</objective>
+            </script>
+            <arg name="build">
+                <value>vuln</value>
+                <value>fixed</value>
+            </arg>
+            <arg name="san">
+                <value>plain</value>
+                <value>asan</value>
+            </arg>
+            <arg name="vap">
+                <value>sae</value>
+            </arg>
+        </run>
+        <run name="smoke">
+            <script name="smoke">
+                <objective>Connect a station twice, with SAE or to the open VAP, and check what the monitor parsed. @par Requirements: REQ-DEP-4, REQ-AV-1 @md</objective>
+            </script>
+            <arg name="build">
+                <value>vuln</value>
+                <value>fixed</value>
+            </arg>
+            <arg name="vap">
+                <value>sae</value>
+                <value>open</value>
+            </arg>
+        </run>
+    </session>
+</package>

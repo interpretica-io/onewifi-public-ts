@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 Interpretica Unipessoal Lda
+# SPDX-License-Identifier: Apache-2.0
+"""Write conf/trc.xml from the package.xml files and the expected results
+below. Infrastructure: run it after a package.xml or an expectation
+changes, then run scripts/check-ts-xml.py."""
+import itertools, os, sys
+import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
+
+TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SUITE = os.path.join(TOP, 'onewifi-ts')
+GROUPS = ['host-baseline', 'deployment', 'rsn', 'action']
+
+# F-3: OneWifi itself, at every start, through he_bus (findings-intake).
+HE_BUS = ('AddressSanitizer at start: heap-buffer-overflow in '
+          'convert_he_bus_raw_data_to_buffer; heap-buffer-overflow in '
+          'ipc_unix_send_data_and_wait_for_res')
+
+# F-4: OneWifi crashes in hash_map_get_next while it starts, in about one
+# start of seven; dut_up starts it once (decision D-13).
+START_RACE = {'plain': 'OneWifi ended with status 139 while it started',
+              'asan': 'OneWifi ended with status 1 while it started'}
+
+# F-1: upstream ie_parse_rsn on an RSN element shorter than its version.
+RSN = {
+    'len1': {None: 'ie_parse_rsn read the RSN version past an element of '
+                   '1 byte'},
+    'len0_near': {None: 'ie_parse_rsn read the AKM and the capabilities '
+                        'past an element of 0 bytes'},
+    'len0_edge': {'asan': 'AddressSanitizer stack-buffer-overflow in '
+                          'ie_parse_rsn on an RSN element of len0_edge',
+                  'plain': 'ie_parse_rsn parsed an RSN element shorter than '
+                           'the version'},
+    # Measured: in the ASan build the reads of len0_far stay in mapped
+    # memory that ASan does not poison, so there is no report and no crash.
+    'len0_far': {'asan': 'ie_parse_rsn parsed an RSN element shorter than '
+                         'the version',
+                 'plain': 'OneWifi ended with status 139 on an RSN element '
+                          'of len0_far'},
+}
+
+# F-2: upstream get_gas_init_frame_evt_params.
+GAS = {
+    'gas_empty': {'asan': 'AddressSanitizer heap-buffer-overflow in '
+                          'get_gas_init_frame_evt_params on a GAS request '
+                          'of gas_empty',
+                  'plain': 'get_gas_init_frame_evt_params read the '
+                           'advertisement element past a GAS request of 0 '
+                           'bytes'},
+    'gas_token': {'asan': 'AddressSanitizer heap-buffer-overflow in '
+                          'get_gas_init_frame_evt_params on a GAS request '
+                          'of gas_token',
+                  'plain': 'get_gas_init_frame_evt_params read the '
+                           'advertisement element past a GAS request of 1 '
+                           'bytes'},
+    'gas_adv0': {None: 'an ANQP request was accepted with an advertisement '
+                       'element of 0 bytes'},
+    'gas_dpp6': {None: 'a DPP request was accepted from bytes past an '
+                       'advertisement element of 6 bytes'},
+}
+
+
+def pick(table, case, san):
+    v = table.get(case)
+    if v is None:
+        return []
+    return [v.get(san, v.get(None))]
+
+
+def expect(group, test, a):
+    """Verdicts of one iteration, or [] for PASSED."""
+    if group == 'host-baseline':
+        return {
+            'account_integrity': ['fs.owner: /usr/bin'],
+            'fs_perm': ['fs.owner: /usr/bin; fs.setgid: /usr/sbin; '
+                        'fs.setuid: /usr/bin; fs.setuid: /usr/sbin'],
+        }.get(test, [])
+    if group == 'deployment' and test == 'dut_up':
+        if a['san'] == 'asan':
+            return Alt(False, [HE_BUS, START_RACE['asan']])
+        return Alt(True, [START_RACE['plain']])
+    if a.get('build') != 'vuln':
+        return []
+    if group == 'rsn':
+        return pick(RSN, a['rsn_case_name'], a['san'])
+    if group == 'action':
+        return pick(GAS, a['act_case_name'], a['san'])
+    return []
+
+
+class Alt:
+    """Results of an iteration whose outcome depends on a race."""
+
+    def __init__(self, passed, verdicts):
+        self.passed = passed
+        self.verdicts = verdicts
+
+
+def runs(group):
+    root = ET.parse(os.path.join(SUITE, group, 'package.xml')).getroot()
+    for run in root.iter('run'):
+        script = run.find('script')
+        if script is None:
+            continue
+        name = run.get('name') or script.get('name')
+        obj = script.findtext('objective', '').split(' @par')[0].strip()
+        obj = obj.rstrip('.')
+        args = [(a.get('name'), [v.text for v in a.findall('value')])
+                for a in run.findall('arg')]
+        yield name, obj, args
+
+
+def iter_xml(group, test, names, vals, ind):
+    a = dict(zip(names, vals))
+    v = expect(group, test, a)
+    argx = ''.join('<arg name="%s">%s</arg>' % (n, escape(x))
+                   for n, x in zip(names, vals))
+    if isinstance(v, Alt):
+        # A race: each verdict is one expected result, and PASSED is one
+        # too when the race may not show in the iteration.
+        rx = '<result value="PASSED" />' if v.passed else ''
+        rx += ''.join('<result value="FAILED"><verdict>%s</verdict></result>'
+                      % escape(x) for x in v.verdicts)
+        return ('%s<iter result="%s">%s<notes /><results>%s</results>'
+                '</iter>\n' % (ind, 'PASSED' if v.passed else 'FAILED',
+                               argx, rx))
+    if not v:
+        return '%s<iter result="PASSED">%s<notes /></iter>\n' % (ind, argx)
+    vx = ''.join('<verdict>%s</verdict>' % escape(x) for x in v)
+    return ('%s<iter result="FAILED">%s<notes /><results><result '
+            'value="FAILED">%s</result></results></iter>\n'
+            % (ind, argx, vx))
+
+
+def main():
+    o = ['<?xml version="1.0" encoding="UTF-8"?>\n<trc_db>\n'
+         '  <test name="onewifi-ts" type="package">\n'
+         '    <objective>rdkcentral/OneWifi: frames of stations in radio '
+         'range</objective>\n    <notes />\n'
+         '    <iter result="PASSED">\n      <notes />\n'
+         '      <test name="prologue" type="script">\n'
+         '        <objective>Check the agent topology, Docker and '
+         'mac80211_hwsim</objective>\n        <notes />\n'
+         '        <iter result="PASSED"><notes /></iter>\n      </test>\n'
+         '      <test name="epilogue" type="script">\n'
+         '        <objective>Remove the containers and radios a killed test '
+         'left</objective>\n'
+         '        <notes />\n        <iter result="PASSED"><notes /></iter>\n'
+         '      </test>\n']
+    for g in GROUPS:
+        o.append('      <test name="%s" type="package">\n        <objective>'
+                 '%s</objective>\n        <notes />\n        <iter '
+                 'result="PASSED">\n          <notes />\n' % (g, g))
+        for name, obj, args in runs(g):
+            o.append('          <test name="%s" type="script">\n'
+                     '            <objective>%s</objective>\n'
+                     '            <notes />\n' % (name, escape(obj)))
+            names = [n for n, _ in args]
+            for vals in itertools.product(*[v for _, v in args]):
+                o.append(iter_xml(g, name, names, vals, ' ' * 12))
+            o.append('          </test>\n')
+        o.append('        </iter>\n      </test>\n')
+    o.append('    </iter>\n  </test>\n</trc_db>\n')
+    open(os.path.join(TOP, 'conf', 'trc.xml'), 'w').write(''.join(o))
+
+
+if __name__ == '__main__':
+    sys.exit(main())

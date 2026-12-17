@@ -1,0 +1,67 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>RSN elements of an association request</description>
+    <!-- @page onewifi-rsn RSN elements of an association request
+          @objective A station that associates sends RSN elements that the
+          monitor of OneWifi parses on the HAL thread. The tests send an
+          RSN element of 0, 1 or 2 bytes after the valid one, on the
+          upstream OneWifi (the known-bad control) and the fixed one, each
+          plain and with ASan, on the WPA3 VAP and on an open VAP where the
+          station needs no credentials.
+          @par Requirements: REQ-RSN-1, REQ-RSN-2, REQ-RSN-3, REQ-AV-1,
+          REQ-AV-2; finding F-1
+    -->
+    <author mailto="maxim.menshikov@interpretica.io" />
+    <session track_conf="silent">
+        <run name="short_ie">
+            <script name="short_ie">
+                <objective>Associate with SAE and an extra RSN element of a case. @par Requirements: REQ-RSN-1, REQ-RSN-2, REQ-AV-1, REQ-AV-2; F-1 @md</objective>
+            </script>
+            <arg name="build">
+                <value>vuln</value>
+                <value>fixed</value>
+            </arg>
+            <arg name="san">
+                <value>plain</value>
+                <value>asan</value>
+            </arg>
+            <arg name="vap">
+                <value>sae</value>
+            </arg>
+            <arg name="rsn_case_name">
+                <value>valid</value>
+                <value>len2</value>
+                <value>len1</value>
+                <value>len0_near</value>
+                <value>len0_edge</value>
+                <value>len0_far</value>
+            </arg>
+            <arg name="edge_cnt">
+                <value>480</value>
+            </arg>
+        </run>
+        <run name="short_ie_open">
+            <script name="short_ie">
+                <objective>Associate with no key to an open VAP and an RSN element of a case. @par Requirements: REQ-RSN-1, REQ-RSN-3, REQ-AV-1, REQ-AV-2; F-1 @md</objective>
+            </script>
+            <arg name="build">
+                <value>vuln</value>
+                <value>fixed</value>
+            </arg>
+            <arg name="san">
+                <value>plain</value>
+            </arg>
+            <arg name="vap">
+                <value>open</value>
+            </arg>
+            <arg name="rsn_case_name">
+                <value>valid</value>
+                <value>len0_near</value>
+                <value>len0_far</value>
+            </arg>
+            <arg name="edge_cnt">
+                <value>480</value>
+            </arg>
+        </run>
+    </session>
+</package>
