@@ -1,5 +1,5 @@
 # Copyright (C) 2026 Interpretica Unipessoal Lda
-tests = [ 'vap_cycles' ]
+tests = [ 'vap_cycles', 'bus_clients' ]
 foreach test : tests
     test_exe = test
     test_c = test + '.c'

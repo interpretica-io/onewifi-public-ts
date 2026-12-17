@@ -364,6 +364,9 @@ extern int onewifi_ts_bus_case_parse(const char *name);
 /** A whole he_bus message of a case, as the bus socket takes it. */
 extern void onewifi_ts_bus_msg(onewifi_ts_bus_case bus_case, te_dbuf *msg);
 
+/** The initial message of a broadcast client named component. */
+extern void onewifi_ts_bus_init_msg(const char *component, te_dbuf *msg);
+
 /** What the he_bus parser of OneWifi logged about the messages. */
 typedef struct onewifi_ts_bus_parse {
     unsigned int lines;         /**< "recv buff data len" lines */
@@ -394,6 +397,13 @@ extern te_errno onewifi_ts_bus_parse_read(onewifi_ts_proc *proc,
  * from the mount namespace of the DUT (decision D-17).
  */
 extern te_errno onewifi_ts_bus_send(onewifi_ts_ctx *ctx, const te_dbuf *msg);
+
+/**
+ * Connect to the broadcast he_bus socket of OneWifi as user nobody, send a
+ * message and close, as onewifi_ts_bus_send() does (decision D-17).
+ */
+extern te_errno onewifi_ts_bus_broadcast_send(onewifi_ts_ctx *ctx,
+                                              const te_dbuf *msg);
 
 /* ---- RPCs of agent/rpcs_onewifi: onewifi_ts_rpc.c ---- */
 

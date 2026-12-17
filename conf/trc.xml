@@ -196,6 +196,12 @@
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="cycles">40</arg><notes /></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">tsan</arg><arg name="cycles">40</arg><notes /></iter>
           </test>
+          <test name="bus_clients" type="script">
+            <objective>Connect broadcast clients of he_bus as user nobody while OneWifi serves subscriptions, and look for a race on the client map</objective>
+            <notes />
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">tsan</arg><arg name="clients">40</arg><notes /><results><result value="FAILED"><verdict>ThreadSanitizer data race on the broadcast client map of he_bus</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">tsan</arg><arg name="clients">40</arg><notes /></iter>
+          </test>
         </iter>
       </test>
     </iter>

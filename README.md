@@ -20,7 +20,7 @@ are the known-bad control and the fixed builds run next to them.
 | rsn | F-1: RSN elements shorter than the version field in an association request, on a WPA3 VAP and on an open VAP |
 | action | F-2: GAS Initial Requests too short for the fields OneWifi reads, before authentication |
 | bus | F-5: he_bus set requests whose value declares more bytes than the message holds, from user nobody |
-| race | F-4: the VAP set again 80 times, and with TSan the race of two walks of one hash map |
+| race | F-4: the VAP set again 80 times, and with TSan the race of two walks of one hash map; F-6: broadcast clients of he_bus from user nobody, with TSan |
 
 Every DUT test runs for `build` in `vuln` (upstream develop f456b39) and
 `fixed` (develop with the fix branches, aob/all-fixes), and for `san` in

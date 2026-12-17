@@ -110,6 +110,9 @@ def expect(group, test, a):
         return pick(GAS, a['act_case_name'], a['san'])
     if group == 'bus':
         return pick(BUS, a['bus_case_name'], a['san'])
+    if group == 'race' and test == 'bus_clients':
+        return ['ThreadSanitizer data race on the broadcast client map of '
+                'he_bus']
     if group == 'race':
         if a['san'] == 'tsan':
             return Alt(False, RACE['tsan'])

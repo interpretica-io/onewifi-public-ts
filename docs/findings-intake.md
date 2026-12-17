@@ -11,7 +11,7 @@ the runs of this suite. Status comes from runs, not from reading.
 | F-3 | he_bus `set_bus_object_payload_data()`, `convert_he_bus_raw_data_to_buffer()` | CWE-131, CWE-787, CWE-125 | confirmed at every start of an ASan build, fixed on aob/he-bus-lengths | 76ef95f (e8483c2 on aob/all-fixes) | deployment/dut_up san=asan |
 | F-4 | source/utils/collection.c `hash_map_get_next()`, walks of `radio->interface_map` in the HAL | CWE-362 | crash seen once in 7 starts; race confirmed with TSan, fixed on aob/hash-map-itr | 78f71a7 (9bb0854 on aob/all-fixes) | race/vap_cycles san=tsan, deployment/dut_up |
 | F-5 | he_bus `convert_buffer_to_raw_data()`, `convert_buffer_to_bus_data_object()` | CWE-125, CWE-130 | confirmed from a local unprivileged process, fixed on aob/he-bus-lengths | 722975f (102665e on aob/all-fixes) | bus/value_len |
-| F-6 | he_bus `ipc_unix_broadcast_server_start()` and `get_client_broadcast_fd()` | CWE-362 | TSan report on both builds, not fixed (Q-6) | none | race/vap_cycles san=tsan (artifact) |
+| F-6 | he_bus `ipc_unix_broadcast_server_start()` and `get_client_broadcast_fd()` | CWE-362, CWE-416 | TSan report, fixed on aob/he-bus-map | fc2e0b8 (277bf5e on aob/all-fixes) | race/bus_clients |
 
 ## F-1 RSN element shorter than its version
 
@@ -134,12 +134,18 @@ one message, or reads heap bytes into a value that OneWifi then stores
 or forwards. The fix checks each value against the bytes left, counts the
 fields of the object, and reads a float by its own size.
 
-## F-6 he_bus map published without synchronization
+## F-6 he_bus broadcast client map without a lock
 
-On both TSan builds, the thread that serves bus clients walks a hash map
-in `get_client_broadcast_fd()` while `ipc_unix_broadcast_server_start()`
-on another thread creates it (`hash_map_create()`, `queue_create()`).
-TSan sees no happens-before between the two. The walk can read a map
-whose fields are not yet written. No crash was seen. Not fixed here
-(Q-6): the race is in the start of the bus, apart from F-3 and F-5.
-
+The broadcast server thread of he_bus keeps its clients in a hash map: it
+creates the map after it starts, adds a client on connect, writes the
+component name from the first message of the client, and removes and
+frees a client on close. The unicast server thread walks the same map in
+`get_client_broadcast_fd()` for each subscription. The threads share no
+lock. A walk can read a map whose fields are not yet written (TSan:
+`get_client_broadcast_fd()` against `hash_map_create()`), a name while it
+is written, or a client that was just freed. The broadcast socket has
+mode 0666, so any local user can add and remove clients.
+race/bus_clients connects 40 broadcast clients as user nobody while
+OneWifi serves subscriptions. The fix creates the map and a mutex before
+the server threads start and takes the mutex for each map operation and
+for the write of a name.

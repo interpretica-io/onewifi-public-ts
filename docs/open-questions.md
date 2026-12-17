@@ -7,5 +7,5 @@
 | Q-3 | Do production kernels of RDK-B gateways also drop a 25-byte action frame? | REQ-ACT-1 | excluded (D-13) |
 | Q-4 | Is the remote configuration (two hosts, real radios) needed? | topology | localhost only (A: hwsim is a faithful medium for management frames) |
 | Q-5 | No analyzer report and no issue export were given. | all | findings come from review and runs (findings-intake.md) |
-| Q-6 | Does the he_bus broadcast map (F-6) need a lock or a barrier at creation? A walk before the creation completes reads uninitialised fields. | none yet | logged as an artifact of race/vap_cycles san=tsan, does not fail it |
+| Q-6 | Answered: the he_bus broadcast map (F-6) needs a lock for creation, insert, removal and the client name; fixed on aob/he-bus-map. | REQ-RACE-2 | race/bus_clients |
 | Q-7 | In the full run race/vap_cycles saw the "bss enabled" line of the VAP 2 times in 80 configurations on the plain builds and 80 times on the TSan build. Does the plain build skip the line when the VAP security changes, or do the lines arrive after the wait? | REQ-RACE-1 | the test needs at least one line (`trace.target-not-reached` otherwise) and checks the exit of ow_vap_security for each configuration |

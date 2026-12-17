@@ -323,3 +323,24 @@ onewifi_ts_bus_msg(onewifi_ts_bus_case bus_case, te_dbuf *msg)
     memcpy(msg->ptr + total_at,
            (uint8_t[]){ total, total >> 8, total >> 16, total >> 24 }, 4);
 }
+
+#define HE_BUS_MSG_INITAL               1       /* he_bus_inital_msg */
+
+void
+onewifi_ts_bus_init_msg(const char *component, te_dbuf *msg)
+{
+    size_t   total_at;
+    uint32_t total;
+
+    /* the first message of a broadcast client: its component name */
+    le32(msg, HE_BUS_MSG_IDENTIFICATION_NUM);
+    total_at = msg->len;
+    le32(msg, 0);
+    cstr(msg, component);
+    le32(msg, HE_BUS_MSG_INITAL);
+    le32(msg, 0);                       /* num_of_obj */
+    total = msg->len;
+    memcpy(msg->ptr + total_at,
+           (uint8_t[]){ total, total >> 8, total >> 16, total >> 24 }, 4);
+}
+

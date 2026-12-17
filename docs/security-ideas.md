@@ -17,4 +17,4 @@
 | Valid he_bus set request | REQ-BUS-2 | bus/value_len valid (control) |
 | Passphrase file modes | T-5 | deployment/install_manifest |
 | Race on the hash map iterator: the VAP set again many times, plain, ASan and TSan | F-4 | race/vap_cycles |
-| Creation of the he_bus broadcast map against its first walk | F-6 | logged by race/vap_cycles san=tsan, no test of its own (Q-6) |
+| Local broadcast clients come and go while OneWifi serves subscriptions | F-6, T-6 | race/bus_clients |

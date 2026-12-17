@@ -9,7 +9,10 @@
           sets the VAP many times in a row, on the upstream OneWifi (the
           known-bad control) and the fixed one, each plain, with ASan and
           with TSan.
-          @par Requirements: REQ-RACE-1, REQ-AV-1, REQ-AV-2; finding F-4
+          The broadcast clients of he_bus come and go while OneWifi serves
+          subscriptions, and TSan looks at the client map.
+          @par Requirements: REQ-RACE-1, REQ-RACE-2, REQ-AV-1, REQ-AV-2;
+          findings F-4, F-6
     -->
     <author mailto="maxim.menshikov@interpretica.io" />
     <session track_conf="silent">
@@ -27,6 +30,21 @@
                 <value>tsan</value>
             </arg>
             <arg name="cycles">
+                <value>40</value>
+            </arg>
+        </run>
+        <run name="bus_clients">
+            <script name="bus_clients">
+                <objective>Connect broadcast clients of he_bus as user nobody while OneWifi serves subscriptions, and look for a race on the client map. @par Requirements: REQ-RACE-2, REQ-AV-1; F-6 @md</objective>
+            </script>
+            <arg name="build">
+                <value>vuln</value>
+                <value>fixed</value>
+            </arg>
+            <arg name="san">
+                <value>tsan</value>
+            </arg>
+            <arg name="clients">
                 <value>40</value>
             </arg>
         </run>

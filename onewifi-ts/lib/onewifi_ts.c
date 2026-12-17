@@ -1223,6 +1223,7 @@ onewifi_ts_issues_by_dir(const tapi_kernel_issues *src,
 
 /* The unicast he_bus socket of OneWifi, and user nobody. */
 #define BUS_SOCKET  "/tmp/bus_unicast_routed"
+#define BUS_BROADCAST_SOCKET "/tmp/bus_broadcast_routed"
 #define BUS_UID     65534
 
 te_errno
@@ -1232,6 +1233,15 @@ onewifi_ts_bus_send(onewifi_ts_ctx *ctx, const te_dbuf *msg)
         return TE_RC(TE_TAPI, TE_ENOENT);
     return rpc_onewifi_bus_send(ctx->iut, ctx->dut_pid, BUS_SOCKET, BUS_UID,
                                 msg->ptr, msg->len);
+}
+
+te_errno
+onewifi_ts_bus_broadcast_send(onewifi_ts_ctx *ctx, const te_dbuf *msg)
+{
+    if (ctx->dut_pid <= 0)
+        return TE_RC(TE_TAPI, TE_ENOENT);
+    return rpc_onewifi_bus_send(ctx->iut, ctx->dut_pid, BUS_BROADCAST_SOCKET,
+                                BUS_UID, msg->ptr, msg->len);
 }
 
 /*

@@ -25,6 +25,7 @@
 | REQ-BUS-1 | bus/value_len |
 | REQ-BUS-2 | bus/value_len |
 | REQ-RACE-1 | race/vap_cycles |
+| REQ-RACE-2 | race/bus_clients |
 | REQ-ACT-1 | excluded (D-13) |
 
 ## Test to requirements
@@ -43,3 +44,4 @@
 | action/gas_init | REQ-GAS-1, REQ-GAS-2, REQ-GAS-3, REQ-AV-1, REQ-AV-2 | F-2 |
 | bus/value_len | REQ-BUS-1, REQ-BUS-2, REQ-AV-1, REQ-AV-2 | F-5 |
 | race/vap_cycles | REQ-RACE-1, REQ-AV-1, REQ-AV-2 | F-4 |
+| race/bus_clients | REQ-RACE-2, REQ-AV-1 | F-6 |
