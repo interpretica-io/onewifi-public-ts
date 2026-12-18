@@ -100,8 +100,8 @@ waits for a line and does not see it fails with
 ## D-11 Build set
 `harness/build-lab.sh` builds, in the lab image, OneWifi with
 rdk-wifi-hal and rdk-wifi-libhostap for the BPI platform: upstream
-develop (`vuln`) and develop with the fix branches (`fixed`, the tree of
-aob/all-fixes), each plain, with TSan (D-18) and
+develop (`vuln`) and develop with the five fix branches of interpretica-io/OneWifi merged
+(`fixed`), each plain, with TSan (D-18) and
 with ASan. It adds ow_vap_security, wpa_supplicant, the `/nvram` and
 `/rdklogs` trees and the station configuration. The passphrase is random
 per build and lands only in files of mode 0600. deployment/install_manifest

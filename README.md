@@ -23,12 +23,29 @@ are the known-bad control and the fixed builds run next to them.
 | race | F-4: the VAP set again 80 times, and with TSan the race of two walks of one hash map; F-6: broadcast clients of he_bus from user nobody, with TSan |
 
 Every DUT test runs for `build` in `vuln` (upstream develop f456b39) and
-`fixed` (develop with the fix branches, aob/all-fixes), and for `san` in
-`plain` and `asan`; race/vap_cycles also runs with `tsan` (D-18). A test reads what OneWifi logged
+`fixed` (develop with the five fix branches below merged), and for `san`
+in `plain` and `asan`. The race group also runs with `tsan` (D-18). A test reads what OneWifi logged
 (`ie_parse_rsn`, `get_gas_init_frame_evt_params`, `device_associated`),
 fails with `trace.target-not-reached` when the frame did not reach the
 code under test, and reports any sanitizer error by kind and top
 frame. Expected results are in `conf/trc.xml`.
+
+
+## Fix branches
+
+Each finding has a fix branch in [interpretica-io/OneWifi](https://github.com/interpretica-io/OneWifi), based
+on develop f456b39:
+
+| Branch | Findings | Tests |
+|---|---|---|
+| [aob/rsn-ie-short](https://github.com/interpretica-io/OneWifi/tree/aob/rsn-ie-short) | F-1 | [rsn](onewifi-ts/rsn) |
+| [aob/public-action-len](https://github.com/interpretica-io/OneWifi/tree/aob/public-action-len) | F-2 | [action](onewifi-ts/action) |
+| [aob/he-bus-lengths](https://github.com/interpretica-io/OneWifi/tree/aob/he-bus-lengths) | F-3, F-5 | [deployment/dut_up](onewifi-ts/deployment/dut_up.c), [bus](onewifi-ts/bus) |
+| [aob/hash-map-itr](https://github.com/interpretica-io/OneWifi/tree/aob/hash-map-itr) | F-4 | [race/vap_cycles](onewifi-ts/race/vap_cycles.c) |
+| [aob/he-bus-map](https://github.com/interpretica-io/OneWifi/tree/aob/he-bus-map) | F-6 | [race/bus_clients](onewifi-ts/race/bus_clients.c) |
+
+The findings, with what each test observed, are in
+[docs/findings-intake.md](docs/findings-intake.md).
 
 ## How it works
 

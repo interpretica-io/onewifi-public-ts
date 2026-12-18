@@ -15,9 +15,10 @@
 #                headers of rdkcentral/unified-wifi-mesh (b2a3420) in
 #                unified-wifi-mesh/inc: the BPI makefile builds the
 #                EasyMesh translator of OneWifi with them
-#   <fixed-src>  the same tree with the fix branches of the suite applied
-#                (aob/all-fixes: aob/rsn-ie-short, aob/public-action-len,
-#                aob/he-bus-lengths, aob/hash-map-itr)
+#   <fixed-src>  the same tree with the fix branches of
+#                interpretica-io/OneWifi merged: aob/rsn-ie-short,
+#                aob/public-action-len, aob/he-bus-lengths,
+#                aob/hash-map-itr, aob/he-bus-map
 #   <out>        the build set, ONEWIFI_TS_BUILD of the run
 #
 # Everything is built in the image ONEWIFI_TS_IMAGE (default
