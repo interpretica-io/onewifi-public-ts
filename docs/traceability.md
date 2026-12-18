@@ -20,12 +20,14 @@
 | REQ-GAS-1 | action/gas_init |
 | REQ-GAS-2 | action/gas_init |
 | REQ-GAS-3 | action/gas_init |
-| REQ-AV-1 | deployment/smoke, rsn/short_ie, rsn/short_ie_open, action/gas_init, bus/value_len, race/vap_cycles |
+| REQ-AV-1 | deployment/smoke, rsn/short_ie, rsn/short_ie_open, action/gas_init, bus/value_len, race/vap_cycles, sta/backhaul_ies, sta/node_start |
 | REQ-AV-2 | rsn/short_ie, action/gas_init, bus/value_len, race/vap_cycles (san=asan) |
 | REQ-BUS-1 | bus/value_len |
 | REQ-BUS-2 | bus/value_len |
 | REQ-RACE-1 | race/vap_cycles |
 | REQ-RACE-2 | race/bus_clients |
+| REQ-STA-1 | sta/backhaul_ies |
+| REQ-STA-2 | sta/node_start |
 | REQ-ACT-1 | excluded (D-13) |
 
 ## Test to requirements
@@ -45,3 +47,5 @@
 | bus/value_len | REQ-BUS-1, REQ-BUS-2, REQ-AV-1, REQ-AV-2 | F-5 |
 | race/vap_cycles | REQ-RACE-1, REQ-AV-1, REQ-AV-2 | F-4 |
 | race/bus_clients | REQ-RACE-2, REQ-AV-1 | F-6 |
+| sta/backhaul_ies | REQ-STA-1, REQ-AV-1, REQ-AV-2 | H-1 |
+| sta/node_start | REQ-STA-2, REQ-AV-1, REQ-AV-2 | H-8 |

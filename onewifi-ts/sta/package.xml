@@ -1,0 +1,53 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>The backhaul station of an EasyMesh node</description>
+    <!-- @page onewifi-sta The backhaul station of an EasyMesh node
+          @objective OneWifi of an EasyMesh node runs a station that scans
+          for the SSID of the backhaul and connects to any BSS with it
+          through nl80211_connect_sta() of rdk-wifi-hal. The station of the
+          attacker runs an AP with that SSID and a passphrase the node does
+          not have, and changes the vendor elements of its Beacon and Probe
+          Response frames between connects. The tests run on the upstream
+          rdk-wifi-hal (the known-bad control) and the fixed one, each
+          plain and with ASan.
+          @par Requirements: REQ-STA-1, REQ-STA-2, REQ-AV-1; findings H-1,
+          H-8
+    -->
+    <author mailto="maxim.menshikov@interpretica.io" />
+    <session track_conf="silent">
+        <run name="backhaul_ies">
+            <script name="backhaul_ies">
+                <objective>Let the node connect to the AP with the first elements, then with the second. @par Requirements: REQ-STA-1, REQ-AV-1; H-1 @md</objective>
+            </script>
+            <arg name="build">
+                <value>vuln</value>
+                <value>fixed</value>
+            </arg>
+            <arg name="san">
+                <value>plain</value>
+                <value>asan</value>
+            </arg>
+            <arg name="ies">
+                <value>grow</value>
+                <value>same</value>
+                <value>shrink</value>
+            </arg>
+            <arg name="bytes">
+                <value>780</value>
+            </arg>
+        </run>
+        <run name="node_start">
+            <script name="node_start">
+                <objective>Start a node and let it connect with its default SSID. @par Requirements: REQ-STA-2, REQ-AV-1; H-8 @md</objective>
+            </script>
+            <arg name="build">
+                <value>vuln</value>
+                <value>fixed</value>
+            </arg>
+            <arg name="san">
+                <value>plain</value>
+                <value>asan</value>
+            </arg>
+        </run>
+    </session>
+</package>

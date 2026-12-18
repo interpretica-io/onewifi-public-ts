@@ -208,6 +208,37 @@
           </test>
         </iter>
       </test>
+      <test name="sta" type="package">
+        <objective>sta</objective>
+        <notes />
+        <iter result="PASSED">
+          <notes />
+          <test name="backhaul_ies" type="script">
+            <objective>Let the node connect to the AP with the first elements, then with the second</objective>
+            <notes />
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="ies">grow</arg><arg name="bytes">780</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="ies">same</arg><arg name="bytes">780</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="ies">shrink</arg><arg name="bytes">780</arg><notes /></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="ies">grow</arg><arg name="bytes">780</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in nl80211_connect_sta when the elements of the backhaul AP go from 0 to 780 bytes</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="ies">same</arg><arg name="bytes">780</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="ies">shrink</arg><arg name="bytes">780</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="ies">grow</arg><arg name="bytes">780</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="ies">same</arg><arg name="bytes">780</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="ies">shrink</arg><arg name="bytes">780</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="ies">grow</arg><arg name="bytes">780</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="ies">same</arg><arg name="bytes">780</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="ies">shrink</arg><arg name="bytes">780</arg><notes /></iter>
+          </test>
+          <test name="node_start" type="script">
+            <objective>Start a node and let it connect with its default SSID</objective>
+            <notes />
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">plain</arg><notes /></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer stack-buffer-overflow in json_parse_string from json_parse_backhaul_keypassphrase when a node reads its default passphrase</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><notes /></iter>
+          </test>
+        </iter>
+      </test>
     </iter>
   </test>
 </trc_db>

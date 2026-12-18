@@ -1,8 +1,8 @@
 # Findings intake
 
 Inputs: no issue tracker export and no analyzer report were given. The
-findings come from a manual review of OneWifi develop at f456b39 and from
-the runs of this suite. Status comes from runs, not from reading.
+findings come from a manual review of OneWifi develop at f456b39 and of
+rdk-wifi-hal develop at 049d6ff (H-n), and from the runs of this suite. Status comes from runs, not from reading.
 
 | ID | Component | CWE | Status | Fix | Tests |
 |---|---|---|---|---|---|
@@ -12,6 +12,8 @@ the runs of this suite. Status comes from runs, not from reading.
 | F-4 | source/utils/collection.c `hash_map_get_next()`, walks of `radio->interface_map` in the HAL | CWE-362 | crash seen once in 7 starts; race confirmed with TSan, fixed on aob/hash-map-itr | c8725e3 | race/vap_cycles san=tsan, deployment/dut_up |
 | F-5 | he_bus `convert_buffer_to_raw_data()`, `convert_buffer_to_bus_data_object()` | CWE-125, CWE-130 | confirmed from a local unprivileged process, fixed on aob/he-bus-lengths | 1ec96f2, 29316c7 | bus/value_len |
 | F-6 | he_bus `ipc_unix_broadcast_server_start()` and `get_client_broadcast_fd()` | CWE-362, CWE-416 | TSan report, fixed on aob/he-bus-map | ea3adf5 | race/bus_clients |
+| H-1 | rdk-wifi-hal src/wifi_hal_nl80211.c `nl80211_connect_sta()` | CWE-131, CWE-787 | confirmed from an AP in radio range, fixed on rdk-wifi-hal branch aob/sta-bss-size | 781783e | sta/backhaul_ies |
+| H-8 | rdk-wifi-hal platform/banana-pi/platform.c, platform/raspberry-pi/platform_pi.c `MAX_KEYPASSPHRASE_LEN` | CWE-787, CWE-193 | confirmed at every start of a node, fixed on rdk-wifi-hal branch aob/keypassphrase-len | 1e6372b | sta/node_start |
 
 ## F-1 RSN element shorter than its version
 
@@ -160,3 +162,57 @@ race/bus_clients connects 40 broadcast clients as user nobody while
 OneWifi serves subscriptions. The fix creates the map and a mutex before
 the server threads start and takes the mutex for each map operation and
 for the write of a name.
+
+## H-1 Current BSS of a STA connect sized by the first connect
+
+The backhaul station of an EasyMesh node (OneWifi in node mode, BPI and
+emulator builds of rdk-wifi-hal) connects through `nl80211_connect_sta()`.
+It copies the IEs of the chosen BSS from its scan result and allocates
+`wpa_s.current_bss` with room for them, but only when `current_bss` is
+NULL. Each later connect keeps the old block and clears it with
+`memset()` by the length of its own IEs (line 11888 of develop). The
+node picks a BSS by SSID alone, before any authentication, so an AP in
+radio range that uses the backhaul SSID controls the length: short IEs
+for one connect, long ones for the next. The passphrase does not matter,
+the connect fails after the write.
+
+sta/backhaul_ies runs hostapd in the station container with the backhaul
+SSID and a wrong passphrase (D-19), lets the node connect, then sets
+780 bytes of vendor elements and waits for three more connects:
+
+| ies | Upstream plain | Upstream ASan | Fixed |
+|---|---|---|---|
+| grow (0, then 780 bytes) | no crash in 3 connects: nothing checks the zeros past the block | heap-buffer-overflow, WRITE of 1301 bytes in `nl80211_connect_sta` (memset) right after a block of 521 bytes | no report, OneWifi runs |
+| same (780 twice) | no report | no report | no report |
+| shrink (780, then 0) | no report | no report | no report |
+
+The write is zeros, of the length of the growth, into the heap of a
+root process with every capability. The fix frees the current BSS of an
+earlier connect, after it takes it off the BSS list, and allocates it
+for the IEs of this connect.
+
+Variant hunt: `current_ssid->ssid` in the same function is allocated
+once for the first SSID, and later SSIDs are copied with `strcpy()`
+(audit H-2, open-questions Q-9). The MLO path allocates `curr_bss` for
+each connect and has no such bug.
+
+## H-8 Default passphrase copied 1 byte past the buffer of the caller
+
+`wifi_hal_get_default_keypassphrase()` takes no buffer size. Every
+caller in OneWifi passes 128 bytes. The BPI and Raspberry Pi platforms
+read the backhaul passphrase of a mesh STA from
+`/nvram/EasymeshCfg.json` with `json_parse_string()` and a length of
+`MAX_KEYPASSPHRASE_LEN`, 129. `strncpy()` pads with zeros to that length,
+so it writes 129 bytes into the 128 of the caller at every start of a
+node, whatever the passphrase. The Intel and Qualcomm platforms use 128.
+
+sta/node_start starts a node and lets it connect to the AP of D-19 with
+the SSID it read from the same file:
+
+| | Upstream plain | Upstream ASan | Fixed |
+|---|---|---|---|
+| start of a node | no crash | stack-buffer-overflow, WRITE of 129 bytes (strncpy) in `json_parse_string` from `json_parse_backhaul_keypassphrase` (`init_vap_config_default`) | no report |
+
+The overflow is one zero byte, written past `password[128]` of
+`init_vap_config_default()`, at start. Its effect depends on the stack
+layout of the build; the fix sets the length to 128.

@@ -1,0 +1,14 @@
+# AP of the attacker for the sta group (decision D-19): hostapd in the
+# station container, with the SSID of the backhaul of an EasyMesh node
+# and a passphrase the node does not have. The tests set its vendor
+# elements over the control socket.
+interface=wlan0
+driver=nl80211
+ctrl_interface=/run/onewifi-ts
+ssid=Mesh_Backhaul
+hw_mode=g
+channel=6
+wpa=2
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+wpa_passphrase=not-the-backhaul-key

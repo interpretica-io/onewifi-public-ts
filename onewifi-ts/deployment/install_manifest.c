@@ -45,6 +45,7 @@ static const manifest_entry manifest[] = {
     { "rootfs/nvram/wifiMonDbg", false, false },
     { "rootfs/nvram/wifi_defaults.txt", false, true },
     { "sta/sta.conf", false, true },
+    { "sta/ap.conf", false, true },
 };
 
 /* Known-bad control: never staged. */

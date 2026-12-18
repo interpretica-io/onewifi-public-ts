@@ -54,6 +54,15 @@ extern "C" {
 /** Networks of the station configuration (harness/sta.conf.in). */
 #define ONEWIFI_TS_NET_SAE      0
 #define ONEWIFI_TS_NET_OPEN     1
+/*
+ * The mesh backhaul station of an EasyMesh node: the SSID rdk-wifi-hal
+ * reads from /nvram/EasymeshCfg.json for it, and its VAP. OneWifi takes
+ * a VAP index below the number of radios times 8 only, so the index of
+ * the BPI map (14) does not fit one radio: 7 does (decision D-19).
+ */
+#define ONEWIFI_TS_BACKHAUL_SSID    "Mesh_Backhaul"
+#define ONEWIFI_TS_STA_VAP          "mesh_sta_2g"
+#define ONEWIFI_TS_STA_VAP_INDEX    7
 
 /** Lines of OneWifi the tests read (D-10). */
 typedef enum onewifi_ts_line {
@@ -84,6 +93,12 @@ typedef enum onewifi_ts_line {
                                      parsed and the length of the message */
     ONEWIFI_TS_L_BUS_SHORT,     /**< he_bus refused a value longer than
                                      the rest of the message (fixed) */
+    ONEWIFI_TS_L_EXT_SCAN,      /**< the mesh station scans for its
+                                     backhaul */
+    ONEWIFI_TS_L_EXT_CONNECT,   /**< the mesh station connects to a BSS
+                                     of the scan */
+    ONEWIFI_TS_L_HAL_CONNECT,   /**< nl80211_connect_sta() got past the
+                                     current BSS of the connect */
     ONEWIFI_TS_L_NUM
 } onewifi_ts_line;
 
@@ -130,6 +145,9 @@ typedef struct onewifi_ts_outcome {
 typedef enum onewifi_ts_vap_mode {
     ONEWIFI_TS_VAP_SAE = 0,     /**< WPA3-Personal, as deployed */
     ONEWIFI_TS_VAP_OPEN,        /**< open, as a hotspot or a guest VAP */
+    ONEWIFI_TS_VAP_MESH_STA,    /**< no AP: OneWifi as an EasyMesh node,
+                                     whose backhaul station scans for
+                                     ONEWIFI_TS_BACKHAUL_SSID */
 } onewifi_ts_vap_mode;
 
 /** Test context. */
@@ -247,6 +265,23 @@ extern te_errno onewifi_ts_sta_connect(onewifi_ts_ctx *ctx, int net,
 
 /** Disconnect the station and disable its networks. */
 extern te_errno onewifi_ts_sta_disconnect(onewifi_ts_ctx *ctx);
+
+/**
+ * Start hostapd in the station container instead of wpa_supplicant: an
+ * AP with ONEWIFI_TS_BACKHAUL_SSID and a passphrase the node does not
+ * have (sta/ap.conf of the build set, decision D-19). onewifi_ts_sta_cmd()
+ * and onewifi_ts_sta_ok() then talk to hostapd.
+ *
+ * @param ctx           Context.
+ * @param timeout_ms    How long to wait for the AP to be enabled.
+ */
+extern te_errno onewifi_ts_ap_start(onewifi_ts_ctx *ctx, int timeout_ms);
+
+/**
+ * Give the Beacon and Probe Response frames of the AP @p bytes of vendor
+ * elements (onewifi_ts_vendor_elems(), none for 0) and update the beacon.
+ */
+extern te_errno onewifi_ts_ap_elems(onewifi_ts_ctx *ctx, unsigned int bytes);
 
 /** Send an action frame body to the VAP from the station (MGMT_TX). */
 extern te_errno onewifi_ts_sta_action(onewifi_ts_ctx *ctx,
@@ -407,6 +442,15 @@ extern te_errno onewifi_ts_bus_send(onewifi_ts_ctx *ctx, const te_dbuf *msg);
  */
 extern te_errno onewifi_ts_bus_broadcast_send(onewifi_ts_ctx *ctx,
                                               const te_dbuf *msg);
+
+/**
+ * Vendor specific elements for the Beacon and Probe Response frames of the
+ * AP of the station (vendor_elements of hostapd), as hex: the
+ * fewest elements of up to 257 bytes with the OUI 00:50:f2, a type no
+ * station knows and zeros, @p bytes in all, rounded down to a whole
+ * element of at least 6 bytes.
+ */
+extern void onewifi_ts_vendor_elems(unsigned int bytes, te_string *hex);
 
 /* ---- RPCs of agent/rpcs_onewifi: onewifi_ts_rpc.c ---- */
 

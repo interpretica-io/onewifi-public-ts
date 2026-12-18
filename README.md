@@ -10,8 +10,10 @@ mac80211_hwsim radio of its own. A station with wpa_supplicant runs in a
 second container on a second hwsim radio. The station sends what any
 device in radio range can send: association requests with extra
 elements and public action frames. A local process without privileges
-sends he_bus messages to the bus sockets of OneWifi. The upstream builds
-are the known-bad control and the fixed builds run next to them.
+sends he_bus messages to the bus sockets of OneWifi. For the sta group
+OneWifi runs as an EasyMesh node, and the second container runs hostapd
+as an AP with the backhaul SSID of the node. The upstream builds are the
+known-bad control and the fixed builds run next to them.
 
 | Group | What it checks |
 |---|---|
@@ -21,9 +23,11 @@ are the known-bad control and the fixed builds run next to them.
 | action | F-2: GAS Initial Requests too short for the fields OneWifi reads, before authentication |
 | bus | F-5: he_bus set requests whose value declares more bytes than the message holds, from user nobody |
 | race | F-4: the VAP set again 80 times, and with TSan the race of two walks of one hash map; F-6: broadcast clients of he_bus from user nobody, with TSan |
+| sta | H-1: an AP with the backhaul SSID whose IEs grow between two connects of the node (rdk-wifi-hal); H-8: the default passphrase of the node read at start |
 
-Every DUT test runs for `build` in `vuln` (upstream develop f456b39) and
-`fixed` (develop with the five fix branches below merged), and for `san`
+Every DUT test runs for `build` in `vuln` (upstream OneWifi develop
+f456b39 with rdk-wifi-hal develop 049d6ff) and `fixed` (both with the fix
+branches below merged), and for `san`
 in `plain` and `asan`. The race group also runs with `tsan` (D-18). A test reads what OneWifi logged
 (`ie_parse_rsn`, `get_gas_init_frame_evt_params`, `device_associated`),
 fails with `trace.target-not-reached` when the frame did not reach the
@@ -44,6 +48,13 @@ on develop f456b39:
 | [aob/hash-map-itr](https://github.com/interpretica-io/OneWifi/tree/aob/hash-map-itr) | F-4 | [race/vap_cycles](onewifi-ts/race/vap_cycles.c) |
 | [aob/he-bus-map](https://github.com/interpretica-io/OneWifi/tree/aob/he-bus-map) | F-6 | [race/bus_clients](onewifi-ts/race/bus_clients.c) |
 
+rdk-wifi-hal has two fix branches, based on develop 049d6ff:
+
+| Branch | Findings | Tests |
+|---|---|---|
+| aob/sta-bss-size | H-1 | [sta/backhaul_ies](onewifi-ts/sta/backhaul_ies.c) |
+| aob/keypassphrase-len | H-8 | [sta/node_start](onewifi-ts/sta/node_start.c) |
+
 The findings, with what each test observed, are in
 [docs/findings-intake.md](docs/findings-intake.md).
 
@@ -57,25 +68,27 @@ for the build set and the host baseline. The agent library
 - `onewifi_radio_new`, `onewifi_radio_del`, `onewifi_radio_give`: make
   and delete hwsim radios over generic netlink and move them into a
   container namespace (D-3, D-14);
-- `onewifi_wpa_request`: speak the wpa_supplicant control protocol
-  (D-7);
+- `onewifi_wpa_request`: speak the control protocol of wpa_supplicant
+  and hostapd (D-7, D-19);
 - `onewifi_proc_owners`: the UIDs of every process, for the host
   baseline;
 - `onewifi_bus_send`: send bytes to a Unix socket in the DUT namespace
   as user nobody (D-17).
 
 The frames and the he_bus messages are built on the engine
-(`onewifi-ts/lib/onewifi_ts_frames.c`). Three programs run with an argv
+(`onewifi-ts/lib/onewifi_ts_frames.c`). Four programs run with an argv
 array and no shell, each with a decision entry: `docker rm -f` for a
 container a killed run left (D-5), the lab tool `ow_vap_security`, which
-sets the VAP security over the webconfig bus (D-6), and `setarch -R`,
-which starts the TSan builds (D-18).
+sets the VAP security over the webconfig bus (D-6), `setarch -R`, which
+starts the TSan builds (D-18), and hostapd of the image, the AP of the
+sta group (D-19).
 
 ## Build set
 
 `harness/build-lab.sh <up-src> <fixed-src> <out>` builds six OneWifi
 binaries (upstream and fixed, each plain, with ASan and with TSan), ow_vap_security
-and wpa_supplicant, and stages `/nvram` and `/rdklogs` for the DUT. The
+and wpa_supplicant, and stages `/nvram` and `/rdklogs` for the DUT and
+the configurations of the station and the AP. The
 header of the script lists what the source trees hold. `<out>` is
 `ONEWIFI_TS_BUILD` of the run (default `$HOME/aob/onewifi-ts-build`), the
 image is `ONEWIFI_TS_IMAGE` (default `aob-uwm-wifi:24.04`).

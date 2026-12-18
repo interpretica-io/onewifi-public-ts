@@ -105,7 +105,9 @@ develop (`vuln`) and develop with the five fix branches of interpretica-io/OneWi
 with ASan. It adds ow_vap_security, wpa_supplicant, the `/nvram` and
 `/rdklogs` trees and the station configuration. The passphrase is random
 per build and lands only in files of mode 0600. deployment/install_manifest
-checks the result.
+checks the result. rdk-wifi-hal is develop in `vuln` (049d6ff) and develop
+with the two fix branches of the sta group (aob/sta-bss-size,
+aob/keypassphrase-len) in `fixed`.
 
 ## D-12 InterfaceMap.json per test
 rdk-wifi-hal maps a radio by the `Index` of `/nvram/InterfaceMap.json`,
@@ -186,3 +188,55 @@ data race whose first frame is `hash_map_get_first()` or
 `hash_map_get_next()`, the subject of F-4. The reports are read by the
 one sanitizer parser of D-10 (`san_parse_line()`), which keeps one
 report per kind and first frame, and the artifact gives their count.
+
+## D-19 OneWifi as an EasyMesh node, and an AP of the station
+Context: H-1 is in the connect path of the backhaul station of an
+EasyMesh node (`nl80211_connect_sta()`, BPI and emulator builds), and
+H-8 is in its start. Every other group runs OneWifi with
+`/nvram/rdkb_user_easymesh_off`, which makes a gateway with no station.
+
+Options: a new build with another platform; a node from the BPI build
+as it is; wpa_supplicant of the station in AP mode; hostapd as the AP
+of the attacker.
+
+Choice: the DUT mode `ONEWIFI_TS_VAP_MESH_STA` removes
+`/nvram/rdkb_user_easymesh_off` from the container (an RPC `unlink`
+through `/proc/<pid>/root`). The BPI build then reads Colocated_mode 0
+from `EasymeshCfg.json` of the build set and starts a node, whose
+station scans for Backhaul_SSID of the same file. The interface map
+puts `mesh_sta_2g` on wlan0 with VAP index 7: OneWifi takes an index
+below the number of radios times 8 only, and the BPI map index 14 fails
+with "Out of range" on one radio. The HAL INFO and ERROR lines go to
+`/rdklogs/logs/wifiHal.txt`, linked to the output of OneWifi (D-10).
+
+The AP of the attacker is hostapd 2.10 of the lab image
+(`/usr/sbin/hostapd /owts-sta/ap.conf`), started in the station container
+in place of wpa_supplicant, with the backhaul SSID and a passphrase the
+node does not have (`harness/ap.conf.in`). This is a program run, the
+exception of the hard rule, for these reasons:
+
+- No TAPI or tsf module makes an AP: tapi_wifi and the hwsim RPCs of the
+  suite make radios, not BSSs.
+- wpa_supplicant of the RDK hostap tree does not link with `CONFIG_AP`:
+  the AP code reads `rdk_greylist`, and with that macro set the link
+  misses `ap_ctrl_iface_*` and the OCV functions. The RDK patches never
+  built that mode.
+- A native-RPC module would have to reimplement an AP, which is hostapd.
+
+hostapd runs with an argv array and no shell. The suite reads no output
+of it: it speaks the control protocol over the socket in
+`/run/onewifi-ts/wlan0`, as for wpa_supplicant (D-7). `PING` must return
+`PONG`, `STATUS` must hold `state=ENABLED` (`status_value()`, the one
+parser of a STATUS reply: a reply without the key is an error), and
+`SET vendor_elements <hex>` and `UPDATE_BEACON` must return `OK`, which
+changes the elements of the Beacon and Probe Response frames without a
+restart of the AP.
+
+Consequences: the node needs no AP VAP and no ow_vap_security. The
+trace of a connect is the HAL line "Enabled multi_ap_backhaul_sta",
+which `nl80211_connect_sta()` logs after it clears the current BSS. The
+first connect after a change of the elements may still use the scan of
+the old ones, so sta/backhaul_ies waits for three connects and needs at
+least one of them after a scan that started after the change
+("ext_start_scan"). The first run without that wait passed on an
+upstream ASan build for this reason.

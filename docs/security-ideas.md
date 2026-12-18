@@ -18,3 +18,7 @@
 | Passphrase file modes | T-5 | deployment/install_manifest |
 | Race on the hash map iterator: the VAP set again many times, plain, ASan and TSan | F-4 | race/vap_cycles |
 | Local broadcast clients come and go while OneWifi serves subscriptions | F-6, T-6 | race/bus_clients |
+| An AP with the backhaul SSID whose IEs grow between two connects of a node | H-1, T-7 | sta/backhaul_ies grow |
+| The same IEs twice, and IEs that shrink | H-1 | sta/backhaul_ies same, shrink (controls) |
+| SSID of the backhaul longer than the first one (current_ssid buffer) | audit H-2 | rejected for now: the SSID comes from EasymeshCfg.json or the controller, not from the air (open-questions.md) |
+| 2-byte read past the last element in `parse_ies()` | audit H-3 | rejected for now: inside the scan buffer of the kernel, ASan cannot see it |

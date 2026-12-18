@@ -360,3 +360,21 @@ onewifi_ts_bus_init_msg(const char *component, te_dbuf *msg)
            (uint8_t[]){ total, total >> 8, total >> 16, total >> 24 }, 4);
 }
 
+
+void
+onewifi_ts_vendor_elems(unsigned int bytes, te_string *hex)
+{
+    unsigned int left = bytes;
+    unsigned int body;
+    unsigned int type = 0x10;
+    unsigned int i;
+
+    while (left >= 6)
+    {
+        body = MIN(left - 2, 255);
+        te_string_append(hex, "dd%02x0050f2%02x", body, type++);
+        for (i = 4; i < body; i++)
+            te_string_append(hex, "00");
+        left -= body + 2;
+    }
+}

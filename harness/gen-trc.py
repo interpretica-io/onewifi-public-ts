@@ -10,7 +10,8 @@ from xml.sax.saxutils import escape
 
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUITE = os.path.join(TOP, 'onewifi-ts')
-GROUPS = ['host-baseline', 'deployment', 'rsn', 'action', 'bus', 'race']
+GROUPS = ['host-baseline', 'deployment', 'rsn', 'action', 'bus', 'race',
+          'sta']
 
 # F-3: OneWifi itself, at every start, through he_bus (findings-intake).
 HE_BUS = ('AddressSanitizer at start: heap-buffer-overflow in '
@@ -83,6 +84,19 @@ RACE = {'plain': ['OneWifi ended with status 139 while the VAP was set '
                  'map while the VAP was set again']}
 
 
+# H-1: upstream nl80211_connect_sta of rdk-wifi-hal when the IEs of the
+# backhaul AP grow between two connects. H-8: json_parse_string at the
+# start of every node.
+STA = {
+    'grow': {'asan': 'AddressSanitizer heap-buffer-overflow in '
+                     'nl80211_connect_sta when the elements of the backhaul '
+                     'AP go from 0 to 780 bytes'},
+}
+NODE = {'asan': 'AddressSanitizer stack-buffer-overflow in json_parse_string '
+                'from json_parse_backhaul_keypassphrase when a node reads '
+                'its default passphrase'}
+
+
 def pick(table, case, san):
     v = table.get(case)
     if v is None:
@@ -110,6 +124,10 @@ def expect(group, test, a):
         return pick(GAS, a['act_case_name'], a['san'])
     if group == 'bus':
         return pick(BUS, a['bus_case_name'], a['san'])
+    if group == 'sta' and test == 'backhaul_ies':
+        return [x for x in pick(STA, a['ies'], a['san']) if x]
+    if group == 'sta':
+        return [NODE[a['san']]] if a['san'] in NODE else []
     if group == 'race' and test == 'bus_clients':
         return ['ThreadSanitizer data race on the broadcast client map of '
                 'he_bus']

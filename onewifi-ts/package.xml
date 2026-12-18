@@ -18,6 +18,8 @@
           - @ref onewifi-bus - he_bus messages from a local process
           - @ref onewifi-race - configuration of the VAP while the HAL
             handles driver events
+          - @ref onewifi-sta - the backhaul station of an EasyMesh node and
+            an AP with its SSID
     -->
     <author mailto="maxim.menshikov@interpretica.io" />
     <session track_conf="silent">
@@ -48,6 +50,9 @@
         </run>
         <run>
             <package name="race" />
+        </run>
+        <run>
+            <package name="sta" />
         </run>
     </session>
 </package>

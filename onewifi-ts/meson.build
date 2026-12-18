@@ -62,7 +62,7 @@ endforeach
 install_data([ 'mainpage.dox', 'package.xml' ],
              install_dir: package_dir)
 mydir = package_dir
-foreach group : [ 'host-baseline', 'deployment', 'rsn', 'action', 'bus', 'race' ]
+foreach group : [ 'host-baseline', 'deployment', 'rsn', 'action', 'bus', 'race', 'sta' ]
     package_dir = join_paths(mydir, group)
     package_tests_c = []
     subdir(group)
