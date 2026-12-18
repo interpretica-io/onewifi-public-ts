@@ -378,3 +378,170 @@ onewifi_ts_vendor_elems(unsigned int bytes, te_string *hex)
         left -= body + 2;
     }
 }
+
+int
+onewifi_ts_scan_case_parse(const char *name)
+{
+    static const char *names[] = {
+        [ONEWIFI_TS_SCAN_VALID] = "valid",
+        [ONEWIFI_TS_SCAN_TRUNC_SSID] = "trunc_ssid",
+        [ONEWIFI_TS_SCAN_EXT_EMPTY] = "ext_empty",
+        [ONEWIFI_TS_SCAN_EHT_SHORT] = "eht_short",
+        [ONEWIFI_TS_SCAN_HE_SHORT] = "he_short",
+        [ONEWIFI_TS_SCAN_RSN_COUNT] = "rsn_count",
+        [ONEWIFI_TS_SCAN_MANY] = "many",
+    };
+    unsigned int i;
+
+    for (i = 0; i < TE_ARRAY_LEN(names); i++)
+    {
+        if (strcmp(name, names[i]) == 0)
+            return i;
+    }
+    return -1;
+}
+
+/*
+ * The cases of sta/scan_ies, against parse_ies() of rdk-wifi-hal and the
+ * parsers of its table (element ID 0 SSID, 48 RSN, 255 extension with
+ * HE Operation 36 and EHT Operation 106).
+ */
+void
+onewifi_ts_scan_elems(onewifi_ts_scan_case scan_case, te_string *hex)
+{
+    unsigned int i;
+
+    switch (scan_case)
+    {
+        case ONEWIFI_TS_SCAN_VALID:
+            te_string_append(hex, "dd050050f21000");
+            break;
+
+        case ONEWIFI_TS_SCAN_TRUNC_SSID:
+            /*
+             * The last element: SSID of 15 bytes with the 13 of the
+             * backhaul SSID. parse_ies() takes an element while the bytes
+             * left are not fewer than its length field, without the 2
+             * bytes of its header.
+             */
+            te_string_append(hex, "000f");
+            for (i = 0; i < strlen(ONEWIFI_TS_BACKHAUL_SSID); i++)
+                te_string_append(hex, "%02x",
+                                 (uint8_t)ONEWIFI_TS_BACKHAUL_SSID[i]);
+            break;
+
+        case ONEWIFI_TS_SCAN_EXT_EMPTY:
+            te_string_append(hex, "ff00");
+            break;
+
+        case ONEWIFI_TS_SCAN_EHT_SHORT:
+            te_string_append(hex, "ff016a");
+            break;
+
+        case ONEWIFI_TS_SCAN_HE_SHORT:
+            te_string_append(hex, "ff052400400000");
+            break;
+
+        case ONEWIFI_TS_SCAN_RSN_COUNT:
+            /* version 1, group CCMP, pairwise count 65535, no suites */
+            te_string_append(hex, "300a0100000fac04ffff0000");
+            break;
+
+        case ONEWIFI_TS_SCAN_MANY:
+            for (i = 0; i < 120; i++)
+                te_string_append(hex, "dd040050f2%02x", 0x20 + (i & 0x3f));
+            break;
+    }
+}
+
+int
+onewifi_ts_mlo_case_parse(const char *name)
+{
+    static const char *names[] = {
+        [ONEWIFI_TS_MLO_MLE] = "mle",
+        [ONEWIFI_TS_MLO_MLE_SHORT] = "mle_short",
+        [ONEWIFI_TS_MLO_RNR_SELF] = "rnr_self",
+        [ONEWIFI_TS_MLO_RNR_FAR] = "rnr_far",
+        [ONEWIFI_TS_MLO_RNR_BIG] = "rnr_big",
+    };
+    unsigned int i;
+
+    for (i = 0; i < TE_ARRAY_LEN(names); i++)
+    {
+        if (strcmp(name, names[i]) == 0)
+            return i;
+    }
+    return -1;
+}
+
+/* MLD address of the Multi-Link element of the cases */
+#define MLO_MLD_ADDR "020000aa0001"
+
+/*
+ * One Neighbor AP Information field of an RNR with a TBTT Information
+ * field of 16 bytes: TBTT offset, BSSID, short SSID, BSS parameters,
+ * 20 MHz PSD and the MLD parameters (MLD ID, link ID, change count).
+ */
+static void
+rnr_nap(te_string *hex, uint8_t op_class, uint8_t channel,
+        const uint8_t *bssid, uint8_t link_id)
+{
+    te_string_append(hex, "0010%02x%02x" "00"
+                     "%02x%02x%02x%02x%02x%02x" "00000000" "00" "00"
+                     "00%02x00", op_class, channel, bssid[0], bssid[1],
+                     bssid[2], bssid[3], bssid[4], bssid[5], link_id);
+}
+
+/*
+ * The cases of sta/backhaul_mlo, against needs_mlo_probe() and
+ * extract_mlo_link_info() of rdk-wifi-hal: element 255 with the
+ * Multi-Link extension ID 107, and the Reduced Neighbor Report 201.
+ */
+void
+onewifi_ts_mlo_elems(onewifi_ts_mlo_case mlo_case, const uint8_t *bssid,
+                     te_string *hex)
+{
+    static const uint8_t far_bssid[] = { 0x02, 0x00, 0x00, 0xaa, 0x00, 0x02 };
+
+    if (mlo_case == ONEWIFI_TS_MLO_MLE_SHORT)
+    {
+        /* 12 bytes: the HAL needs 13 for the link ID */
+        te_string_append(hex, "ff0c6b1000" "08" MLO_MLD_ADDR "0100");
+        return;
+    }
+    /*
+     * Basic Multi-Link element: control with Link ID Info Present,
+     * common info of 8 bytes (length, MLD address, link ID 1), 2 bytes
+     * of padding to the 13 the HAL takes.
+     */
+    te_string_append(hex, "ff0d6b1000" "08" MLO_MLD_ADDR "01" "0000");
+
+    switch (mlo_case)
+    {
+        case ONEWIFI_TS_MLO_RNR_SELF:
+            /* operating class 81, channel 6: the channel of the AP */
+            te_string_append(hex, "c914");
+            rnr_nap(hex, 81, 6, bssid, 2);
+            break;
+
+        case ONEWIFI_TS_MLO_RNR_FAR:
+            /* operating class 131, channel 37: 6135 MHz */
+            te_string_append(hex, "c914");
+            rnr_nap(hex, 131, 37, far_bssid, 3);
+            break;
+
+        case ONEWIFI_TS_MLO_RNR_BIG:
+            /*
+             * TBTT count 16 in the low nibble the HAL reads and a TBTT
+             * length of 255, in an element of 20 bytes.
+             */
+            te_string_append(hex, "c914" "0fff5106");
+            te_string_append(hex, "00%02x%02x%02x%02x%02x%02x"
+                             "000000000000000000", bssid[0], bssid[1],
+                             bssid[2], bssid[3], bssid[4], bssid[5]);
+            break;
+
+        default:
+            break;
+    }
+}

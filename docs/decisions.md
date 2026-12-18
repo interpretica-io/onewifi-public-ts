@@ -223,14 +223,30 @@ exception of the hard rule, for these reasons:
   built that mode.
 - A native-RPC module would have to reimplement an AP, which is hostapd.
 
-hostapd runs with an argv array and no shell. The suite reads no output
-of it: it speaks the control protocol over the socket in
+hostapd runs with an argv array and no shell, with one of two
+configurations of the build set: `sta/ap.conf`, the AP of an attacker
+(WPA2, a passphrase the node does not have), or `sta/ap-backhaul.conf`,
+the backhaul BSS as a controller runs it (WPA3-Personal with management
+frame protection, the passphrase of `EasymeshCfg.json`, Multi-AP
+backhaul). The suite speaks the control protocol over the socket in
 `/run/onewifi-ts/wlan0`, as for wpa_supplicant (D-7). `PING` must return
 `PONG`, `STATUS` must hold `state=ENABLED` (`status_value()`, the one
-parser of a STATUS reply: a reply without the key is an error), and
-`SET vendor_elements <hex>` and `UPDATE_BEACON` must return `OK`, which
-changes the elements of the Beacon and Probe Response frames without a
-restart of the AP.
+parser of a STATUS reply and of the `flags=` line of `STA-FIRST`: a
+reply without the key is an error), `SET vendor_elements <hex>` must
+return `OK`, and `UPDATE_BEACON` updates the beacon without a restart of
+the AP. hostapd adds the vendor elements to the Probe Responses it
+builds, and nl80211 sends those as they are; nl80211 checks the elements
+of a beacon and refuses malformed ones, so `onewifi_ts_ap_set_elems()`
+reports a refused beacon to sta/scan_ies instead of failing.
+`DISABLE` and `ENABLE` restart the BSS. One job filter reads the event
+lines of hostapd (`AP-`, `CTRL-EVENT`, a station) for the trace; no
+verdict depends on them.
+
+The HAL writes each BSS of a scan, with the SSID it parsed, to its
+statistics log when `/nvram/wifiHalStatsDbg` exists. In node mode the
+suite creates that file and links `/tmp/wifiHalStats` to the output of
+OneWifi, as D-10 does for the other logs, both with RPCs (`open`,
+`symlink`) through `/proc/<pid>/root`.
 
 Consequences: the node needs no AP VAP and no ow_vap_security. The
 trace of a connect is the HAL line "Enabled multi_ap_backhaul_sta",
@@ -240,3 +256,79 @@ the old ones, so sta/backhaul_ies waits for three connects and needs at
 least one of them after a scan that started after the change
 ("ext_start_scan"). The first run without that wait passed on an
 upstream ASan build for this reason.
+
+## D-20 What the lab shows of the backhaul station, and what it does not
+
+Context: sta/backhaul_connect is the positive control of the sta group:
+the node with the AP of the backhaul. On the mac80211_hwsim radios of
+the lab the node does not reach the connected state. The runs and the
+debug log of the HAL (`/nvram/wifiHalDbg`, one run, not part of the
+suite) show three causes, in this order:
+
+1. `wifi_drv_set_operstate()` registers the station for Action frames
+   and, on a BPI R4 node (`EASY_MESH_NODE`, `_PLATFORM_BANANAPI_R4_`),
+   for Beacon frames. mac80211 lets a station register for Action and
+   Probe Request frames only, the kernel answers -EINVAL ("Registration
+   to specific type not supported"), and the HAL returns before
+   `register_data_frame_socket()`. The EAPOL socket of the station keeps
+   the value 0, and `wpa_sm_eapol_send()` later calls `sendto()` on file
+   descriptor 0 ("Socket operation on non-socket", audit H-9).
+2. With the AP of the backhaul (SAE), `wifi_supplicant_drv_authenticate()`
+   gets -ENOENT for NL80211_CMD_AUTHENTICATE: the kernel finds no BSS
+   for the request. The AP never sees a frame of the node.
+3. With the AP of the attacker (WPA2), the node, which OneWifi of a BPI
+   R4 sets up for WPA3-Personal, sends no authentication request at all.
+
+Options: patch the HAL of the build set to skip the Beacon registration;
+another kernel or driver; accept the limit and report it.
+
+Choice: accept the limit and report where the node stops, each with its
+own verdict, from error lines of the HAL that the suite traces
+(`ONEWIFI_TS_L_HAL_NO_MGMT`, `ONEWIFI_TS_L_HAL_AUTH_ERR`,
+`ONEWIFI_TS_L_HAL_EAPOL_ERR`) and from the station list of the AP. A
+patched HAL would no longer be the code under test, and the findings of
+the group (H-1, H-3, H-8) come before authentication.
+
+Consequences: REQ-STA-3 is not reachable in the lab; its iteration
+expects the verdict of cause 2 (conf/trc.xml), so a change of the
+kernel or of the HAL that gets the node further shows as a new result.
+REQ-STA-6 is checked by what the node does: it tries the AP (the connect
+of the HAL), does not reach the connected state, goes on scanning, and
+tries again after the AP restarts its BSS. Open question Q-10.
+
+## D-21 Malformed elements reach the scan parser through Probe Responses
+
+Context: sta/scan_ies needs the HAL to parse elements that are not well
+formed. An AP sets them in its frames; the node reads them from the scan
+results of nl80211.
+
+Options: vendor elements of hostapd; raw frames from a monitor interface
+of the station radio; a native RPC that injects frames into hwsim.
+
+Choice: vendor elements of hostapd (D-19). nl80211 sends Probe Responses
+unchecked, and cfg80211 keeps the elements of the last Probe Response
+of a BSS as its elements, before those of later beacons, so the scan
+result has the elements of the test even though the beacon refused
+them. The node scans actively every 7 s.
+
+The trace is the SSID that `scan_info_handler()` parsed, from the
+statistics log of the HAL (D-19). An over-read of the elements is a read
+inside the netlink message of the kernel, which ASan does not see; the
+SSID shows it. The case `trunc_ssid` ends the elements with an SSID
+element that holds the 13 bytes of the backhaul SSID and declares 15. A
+vendor element of 3 to 6 bytes goes in front, one size per round, so
+that one round ends the elements on a 4-byte boundary of the netlink
+message, where the 2 bytes past them are the length of the next
+attribute and not padding.
+
+Consequences: an over-read of one element into the next (H-4, a short
+EHT Operation element) changes no field the trace shows, so those cases
+check only that OneWifi runs with no ASan report. On the upstream HAL a
+change of the elements also brings the report of H-1, so the scan_ies
+iterations run on the fixed build, and one upstream iteration
+(scan_ies_upstream) is the known-bad control of H-3: it checks the SSID
+before the reports. sta/backhaul_mlo sets its elements right after the
+AP is enabled; in one upstream run of rnr_big the node scanned the AP in
+that moment, connected with IEs without the elements, and the next
+connect brought the report of H-1. sta/backhaul_mlo therefore runs on
+the fixed HAL only.

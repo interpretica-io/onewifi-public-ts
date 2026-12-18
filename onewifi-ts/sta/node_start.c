@@ -47,7 +47,7 @@ main(int argc, char **argv)
     TEST_STEP("Start %s as an EasyMesh node", onewifi_ts_build_name(&ctx));
     ONEWIFI_TS_DUT_START(&ctx, ONEWIFI_TS_VAP_MESH_STA);
     TEST_STEP("Start an AP with the backhaul SSID on the station");
-    CHECK_RC(onewifi_ts_ap_start(&ctx, AP_UP_MS));
+    CHECK_RC(onewifi_ts_ap_start(&ctx, ONEWIFI_TS_AP_ROGUE, AP_UP_MS));
 
     TEST_STEP("Wait for a connect of the node with its default SSID");
     onewifi_ts_seen_read(&ctx.ow, ONEWIFI_TS_L_EXT_CONNECT, CONNECT_MS,

@@ -14,8 +14,10 @@ bus of OneWifi.
 - bus: he_bus values longer than their message, from a local user (F-5).
 - race: the VAP set again many times, and the race on the hash map
   iterator under TSan (F-4).
-- sta: OneWifi as an EasyMesh node, an AP with its backhaul SSID whose
-  IEs grow (rdk-wifi-hal, H-1), and the start of a node (H-8).
+- sta: OneWifi as an EasyMesh node and rdk-wifi-hal: an AP with its
+  backhaul SSID whose IEs grow (H-1), malformed scan elements (H-3,
+  H-4), an AP that claims to be an AP MLD, the AP of the backhaul and an
+  AP without the passphrase, and the start of a node (H-8).
 
 The requirements, decisions and findings are in docs/.
 */

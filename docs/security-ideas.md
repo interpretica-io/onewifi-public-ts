@@ -21,4 +21,12 @@
 | An AP with the backhaul SSID whose IEs grow between two connects of a node | H-1, T-7 | sta/backhaul_ies grow |
 | The same IEs twice, and IEs that shrink | H-1 | sta/backhaul_ies same, shrink (controls) |
 | SSID of the backhaul longer than the first one (current_ssid buffer) | audit H-2 | rejected for now: the SSID comes from EasymeshCfg.json or the controller, not from the air (open-questions.md) |
-| 2-byte read past the last element in `parse_ies()` | audit H-3 | rejected for now: inside the scan buffer of the kernel, ASan cannot see it |
+| 2-byte read past the last element in `parse_ies()` | audit H-3, T-8 | sta/scan_ies trunc_ssid, scan_ies_upstream: the SSID of the scan result shows the bytes past the elements (D-21) |
+| EHT Operation element with the extension ID alone | audit H-4, T-8 | sta/scan_ies eht_short |
+| Extension element of 0 bytes, HE Operation of the least length, RSN element with a pairwise count of 65535 and no suites, 120 vendor elements | T-8 | sta/scan_ies ext_empty, he_short, rsn_count, many |
+| Growth of the IEs at the boundaries: one vendor element of 6 bytes, a body of 255 (257 bytes), 900 bytes near the 1024 the HAL takes | H-1 | sta/backhaul_ies_size |
+| IEs past MAX_IE_ELEMENT_LEN (1024) | H-1 | rejected: scan_info_handler() drops such a BSS, the node never connects |
+| An AP that claims to be an AP MLD: Multi-Link element, one too short for the link ID, an RNR that names the AP itself, a link on a 6 GHz channel no AP uses, a TBTT count and length past the RNR | T-9 | sta/backhaul_mlo |
+| The node with the AP of the backhaul (positive control) | REQ-STA-3 | sta/backhaul_connect join (not reachable in the lab, D-20) |
+| An AP without the passphrase; the AP restarts its BSS while the node tries it | T-10 | sta/backhaul_connect rogue, rogue_restart |
+| EAPOL frames sent on descriptor 0 when the station setup failed | audit H-9 | not tested beyond the trace: the failed registration is a property of the lab (D-20) |

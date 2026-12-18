@@ -13,7 +13,10 @@ rdk-wifi-hal develop at 049d6ff (H-n), and from the runs of this suite. Status c
 | F-5 | he_bus `convert_buffer_to_raw_data()`, `convert_buffer_to_bus_data_object()` | CWE-125, CWE-130 | confirmed from a local unprivileged process, fixed on aob/he-bus-lengths | 1ec96f2, 29316c7 | bus/value_len |
 | F-6 | he_bus `ipc_unix_broadcast_server_start()` and `get_client_broadcast_fd()` | CWE-362, CWE-416 | TSan report, fixed on aob/he-bus-map | ea3adf5 | race/bus_clients |
 | H-1 | rdk-wifi-hal src/wifi_hal_nl80211.c `nl80211_connect_sta()` | CWE-131, CWE-787 | confirmed from an AP in radio range, fixed on rdk-wifi-hal branch aob/sta-bss-size | 781783e | sta/backhaul_ies |
-| H-8 | rdk-wifi-hal platform/banana-pi/platform.c, platform/raspberry-pi/platform_pi.c `MAX_KEYPASSPHRASE_LEN` | CWE-787, CWE-193 | confirmed at every start of a node, fixed on rdk-wifi-hal branch aob/keypassphrase-len | 1e6372b | sta/node_start |
+| H-3 | rdk-wifi-hal src/wifi_hal_nl80211.c `parse_ies()` | CWE-125, CWE-193 | confirmed from an AP in radio range, fixed on local rdk-wifi-hal branch aob/scan-ie-bounds | 8b2636e | sta/scan_ies, sta/scan_ies_upstream |
+| H-4 | rdk-wifi-hal src/wifi_hal_nl80211.c `parse_eht_oper()` | CWE-125 | read past the element, not seen: the byte is inside the netlink message; fixed on aob/scan-ie-bounds | 8b2636e | sta/scan_ies elems=eht_short |
+| H-8 | rdk-wifi-hal platform/banana-pi/platform.c, platform/raspberry-pi/platform_pi.c `MAX_KEYPASSPHRASE_LEN` | CWE-787, CWE-193 | confirmed at every start of a node, fixed on rdk-wifi-hal branch aob/keypassphrase-len | e61ed68 | sta/node_start |
+| H-9 | rdk-wifi-hal src/wifi_hal_nl80211.c `wifi_drv_set_operstate()`, src/wifi_hal_hostapd.c `wpa_sm_eapol_send()` | CWE-456, CWE-755 | seen in the lab: EAPOL frames sent on file descriptor 0 after a failed registration (D-20); not fixed | | sta/backhaul_connect (trace) |
 
 ## F-1 RSN element shorter than its version
 
@@ -185,6 +188,7 @@ SSID and a wrong passphrase (D-19), lets the node connect, then sets
 | grow (0, then 780 bytes) | no crash in 3 connects: nothing checks the zeros past the block | heap-buffer-overflow, WRITE of 1301 bytes in `nl80211_connect_sta` (memset) right after a block of 521 bytes | no report, OneWifi runs |
 | same (780 twice) | no report | no report | no report |
 | shrink (780, then 0) | no report | no report | no report |
+| grow to 6, 257, 900 bytes (backhaul_ies_size, ASan) | | heap-buffer-overflow in `nl80211_connect_sta` at each size: the least growth overflows | no report |
 
 The write is zeros, of the length of the growth, into the heap of a
 root process with every capability. The fix frees the current BSS of an
@@ -216,3 +220,47 @@ the SSID it read from the same file:
 The overflow is one zero byte, written past `password[128]` of
 `init_vap_config_default()`, at start. Its effect depends on the stack
 layout of the build; the fix sets the length to 128.
+
+## H-3 Scan parser takes a last element that runs past the elements
+
+`parse_ies()` walks the elements of each BSS in a scan result with
+`while (ielen >= 2 && ielen >= ie[1])`. An element holds 2 bytes of
+header besides its length, so a last element that declares 1 or 2 bytes
+more than are left passes the check, and its parser reads up to 2 bytes
+past the elements. Any AP in range sets the elements of its Probe
+Responses, and nl80211 passes them on unchecked (D-21).
+
+sta/scan_ies ends the Probe Responses of the AP with an SSID element
+that holds the 13 bytes of the backhaul SSID and declares 15, behind a
+vendor element of 3 to 6 bytes:
+
+| front element | Upstream ASan (scan_ies_upstream) | Fixed |
+|---|---|---|
+| 5, 6, 7 bytes | SSID `Mesh_Backhaul`: the 2 bytes past the elements are padding of the netlink attribute | SSID `Mesh_Backhaul`: the last element is not parsed |
+| 8 bytes (the elements end on a 4-byte boundary) | SSID `Mesh_Backhaul\x0c`: 0x0c is the length of the next netlink attribute, NL80211_BSS_BEACON_TSF | SSID `Mesh_Backhaul` |
+
+ASan reports nothing: the bytes past the elements are inside the netlink
+message. The read is small, but it changes what the node knows of the
+BSS: the SSID no longer matches the backhaul SSID. The fix counts the
+header of an element.
+
+## H-4 EHT Operation parameters read before the length check
+
+`parse_eht_oper()` tests `data[1] & EHT_OPER_INFO_PRESENT` before
+`len >= 7`. An EHT Operation element with the extension ID alone makes it
+read the byte after the element. sta/scan_ies elems=eht_short sends
+`ff 01 6a`: the byte read is the next element or netlink padding, no
+field of the trace changes, and ASan sees nothing (D-21). The same
+commit checks the length first.
+
+## H-9 EAPOL frames on file descriptor 0
+
+When `wifi_drv_set_operstate()` cannot register the station for its
+management frames, it returns before `register_data_frame_socket()`,
+and `interface->u.sta.sta_sock_fd` stays 0. `wpa_sm_eapol_send()` then
+sends EAPOL frames with `sendto()` on file descriptor 0. In the lab
+mac80211 refuses the registration for Beacon frames (D-20), and every
+connect of sta/backhaul_connect logs "Socket operation on non-socket".
+A daemon whose descriptor 0 is a socket would send the EAPOL frames
+there. Not fixed: the registration that fails is specific to the BPI R4
+node build, and the fix belongs with the decision of Q-10.

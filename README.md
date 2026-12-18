@@ -23,7 +23,7 @@ known-bad control and the fixed builds run next to them.
 | action | F-2: GAS Initial Requests too short for the fields OneWifi reads, before authentication |
 | bus | F-5: he_bus set requests whose value declares more bytes than the message holds, from user nobody |
 | race | F-4: the VAP set again 80 times, and with TSan the race of two walks of one hash map; F-6: broadcast clients of he_bus from user nobody, with TSan |
-| sta | H-1: an AP with the backhaul SSID whose IEs grow between two connects of the node (rdk-wifi-hal); H-8: the default passphrase of the node read at start |
+| sta | rdk-wifi-hal on an EasyMesh node. H-1: an AP with the backhaul SSID whose IEs grow between two connects of the node, from 6 to 900 bytes; H-8: the default passphrase of the node read at start; H-3, H-4: malformed elements in the Probe Responses of the AP, as the scan parser of the HAL takes them; an AP that claims to be an AP MLD; the node with the AP of the backhaul, with an AP that does not have the passphrase, and with an AP that restarts its BSS |
 
 Every DUT test runs for `build` in `vuln` (upstream OneWifi develop
 f456b39 with rdk-wifi-hal develop 049d6ff) and `fixed` (both with the fix
@@ -48,12 +48,13 @@ on develop f456b39:
 | [aob/hash-map-itr](https://github.com/interpretica-io/OneWifi/tree/aob/hash-map-itr) | F-4 | [race/vap_cycles](onewifi-ts/race/vap_cycles.c) |
 | [aob/he-bus-map](https://github.com/interpretica-io/OneWifi/tree/aob/he-bus-map) | F-6 | [race/bus_clients](onewifi-ts/race/bus_clients.c) |
 
-rdk-wifi-hal has two fix branches, based on develop 049d6ff:
+rdk-wifi-hal has three fix branches, based on develop 049d6ff:
 
 | Branch | Findings | Tests |
 |---|---|---|
-| aob/sta-bss-size | H-1 | [sta/backhaul_ies](onewifi-ts/sta/backhaul_ies.c) |
-| aob/keypassphrase-len | H-8 | [sta/node_start](onewifi-ts/sta/node_start.c) |
+| [aob/sta-bss-size](https://github.com/interpretica-io/rdk-wifi-hal/tree/aob/sta-bss-size) | H-1 | [sta/backhaul_ies](onewifi-ts/sta/backhaul_ies.c) |
+| [aob/keypassphrase-len](https://github.com/interpretica-io/rdk-wifi-hal/tree/aob/keypassphrase-len) | H-8 | [sta/node_start](onewifi-ts/sta/node_start.c) |
+| aob/scan-ie-bounds | H-3, H-4 | [sta/scan_ies](onewifi-ts/sta/scan_ies.c) |
 
 The findings, with what each test observed, are in
 [docs/findings-intake.md](docs/findings-intake.md).

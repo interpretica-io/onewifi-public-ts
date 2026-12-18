@@ -99,6 +99,25 @@ typedef enum onewifi_ts_line {
                                      of the scan */
     ONEWIFI_TS_L_HAL_CONNECT,   /**< nl80211_connect_sta() got past the
                                      current BSS of the connect */
+    ONEWIFI_TS_L_EXT_STATE,     /**< the new connection state of the mesh
+                                     station */
+    ONEWIFI_TS_L_EXT_SCAN_AP,   /**< a BSS with the backhaul SSID in a
+                                     scan of the mesh station, as the HAL
+                                     parsed it */
+    ONEWIFI_TS_L_HAL_MLE,       /**< the HAL found a Multi-Link element in
+                                     the IEs of the backhaul BSS */
+    ONEWIFI_TS_L_HAL_BSS,       /**< a BSS of a scan with its SSID, as
+                                     scan_info_handler() parsed it (the
+                                     statistics log of the HAL) */
+    ONEWIFI_TS_L_HAL_NO_MGMT,   /**< the HAL did not set the station up:
+                                     the kernel refused a registration for
+                                     management frames */
+    ONEWIFI_TS_L_HAL_AUTH_ERR,  /**< the kernel refused the authentication
+                                     request of the HAL: its error */
+    ONEWIFI_TS_L_HAL_EAPOL_ERR, /**< the HAL could not send an EAPOL frame
+                                     of the station: the error */
+    ONEWIFI_TS_L_AP_EVENT,      /**< hostapd: an event of a station of
+                                     the AP */
     ONEWIFI_TS_L_NUM
 } onewifi_ts_line;
 
@@ -169,6 +188,8 @@ typedef struct onewifi_ts_ctx {
     bool                ap_radio;
     bool                sta_radio;
     uint8_t             ap_mac[6];      /**< BSSID of the VAP */
+    uint8_t             att_mac[6];     /**< address of the station radio,
+                                             the BSSID of its AP */
     char                ctrl[128];      /**< control socket of the station */
     int                 dut_pid;        /**< PID of the DUT container */
     unsigned int         start_retries; /**< starts of OneWifi to try again
@@ -267,15 +288,49 @@ extern te_errno onewifi_ts_sta_connect(onewifi_ts_ctx *ctx, int net,
 extern te_errno onewifi_ts_sta_disconnect(onewifi_ts_ctx *ctx);
 
 /**
- * Start hostapd in the station container instead of wpa_supplicant: an
- * AP with ONEWIFI_TS_BACKHAUL_SSID and a passphrase the node does not
- * have (sta/ap.conf of the build set, decision D-19). onewifi_ts_sta_cmd()
+ * Start hostapd in the station container instead of wpa_supplicant, with
+ * @p conf of the sta directory of the build set (ONEWIFI_TS_AP_ROGUE or
+ * ONEWIFI_TS_AP_BACKHAUL), an AP with ONEWIFI_TS_BACKHAUL_SSID (decision
+ * D-19). onewifi_ts_sta_cmd()
  * and onewifi_ts_sta_ok() then talk to hostapd.
  *
  * @param ctx           Context.
+ * @param conf          Configuration file.
  * @param timeout_ms    How long to wait for the AP to be enabled.
  */
-extern te_errno onewifi_ts_ap_start(onewifi_ts_ctx *ctx, int timeout_ms);
+extern te_errno onewifi_ts_ap_start(onewifi_ts_ctx *ctx, const char *conf,
+                                    int timeout_ms);
+
+/** Configuration of the AP with a passphrase the node does not have. */
+#define ONEWIFI_TS_AP_ROGUE     "ap.conf"
+/**
+ * Configuration of the AP of the backhaul as a controller runs it: the
+ * passphrase of EasymeshCfg.json and a Multi-AP backhaul BSS.
+ */
+#define ONEWIFI_TS_AP_BACKHAUL  "ap-backhaul.conf"
+
+/**
+ * Give the Beacon and Probe Response frames of the AP the vendor elements
+ * @p hex (any element bytes, none when empty) and update the beacon.
+ *
+ * hostapd adds the elements to the Probe Response frames it builds, and
+ * nl80211 sends those as they are. The beacon goes through the element
+ * check of nl80211, which refuses malformed elements: with @p beacon
+ * NULL that is an error, otherwise @p beacon tells whether the beacon
+ * took them.
+ */
+extern te_errno onewifi_ts_ap_set_elems(onewifi_ts_ctx *ctx, const char *hex,
+                                        bool *beacon);
+
+/**
+ * The flags hostapd keeps for the first station of the AP
+ * ("[AUTH][ASSOC]..."), empty when the AP has no station.
+ */
+extern te_errno onewifi_ts_ap_sta_flags(onewifi_ts_ctx *ctx, char *flags,
+                                        size_t size);
+
+/** Restart the BSS of the AP: its stations lose the link. */
+extern te_errno onewifi_ts_ap_restart(onewifi_ts_ctx *ctx);
 
 /**
  * Give the Beacon and Probe Response frames of the AP @p bytes of vendor
@@ -451,6 +506,51 @@ extern te_errno onewifi_ts_bus_broadcast_send(onewifi_ts_ctx *ctx,
  * element of at least 6 bytes.
  */
 extern void onewifi_ts_vendor_elems(unsigned int bytes, te_string *hex);
+
+/** Elements of the AP of the sta/scan_ies cases. */
+typedef enum onewifi_ts_scan_case {
+    ONEWIFI_TS_SCAN_VALID = 0,  /**< one vendor element (control) */
+    ONEWIFI_TS_SCAN_TRUNC_SSID, /**< a last SSID element that declares 2
+                                     bytes more than the IEs hold */
+    ONEWIFI_TS_SCAN_EXT_EMPTY,  /**< an extension element of 0 bytes */
+    ONEWIFI_TS_SCAN_EHT_SHORT,  /**< EHT Operation with the extension ID
+                                     only */
+    ONEWIFI_TS_SCAN_HE_SHORT,   /**< HE Operation of 5 bytes, the least
+                                     the parser takes */
+    ONEWIFI_TS_SCAN_RSN_COUNT,  /**< an RSN element with a pairwise count
+                                     of 65535 and no suites */
+    ONEWIFI_TS_SCAN_MANY,       /**< 120 vendor elements of 4 bytes */
+} onewifi_ts_scan_case;
+
+extern int onewifi_ts_scan_case_parse(const char *name);
+extern void onewifi_ts_scan_elems(onewifi_ts_scan_case scan_case,
+                                  te_string *hex);
+
+/** Multi-Link and RNR elements of the sta/backhaul_mlo cases. */
+typedef enum onewifi_ts_mlo_case {
+    ONEWIFI_TS_MLO_MLE = 0,     /**< a Basic Multi-Link element with the
+                                     MLD address and link ID 1 */
+    ONEWIFI_TS_MLO_MLE_SHORT,   /**< a Multi-Link element of 12 bytes,
+                                     too short for the link ID */
+    ONEWIFI_TS_MLO_RNR_SELF,    /**< the element and an RNR that names the
+                                     AP itself as link 2 */
+    ONEWIFI_TS_MLO_RNR_FAR,     /**< the element and an RNR with a link on
+                                     a 6 GHz channel no AP uses */
+    ONEWIFI_TS_MLO_RNR_BIG,     /**< the element and an RNR whose TBTT
+                                     count and length run past it */
+} onewifi_ts_mlo_case;
+
+extern int onewifi_ts_mlo_case_parse(const char *name);
+
+/**
+ * Elements of an MLO case as hex.
+ *
+ * @param mlo_case  Case.
+ * @param bssid     BSSID of the AP.
+ * @param hex       String to append the hex to.
+ */
+extern void onewifi_ts_mlo_elems(onewifi_ts_mlo_case mlo_case,
+                                 const uint8_t *bssid, te_string *hex);
 
 /* ---- RPCs of agent/rpcs_onewifi: onewifi_ts_rpc.c ---- */
 

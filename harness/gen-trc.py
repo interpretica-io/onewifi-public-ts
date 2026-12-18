@@ -87,11 +87,15 @@ RACE = {'plain': ['OneWifi ended with status 139 while the VAP was set '
 # H-1: upstream nl80211_connect_sta of rdk-wifi-hal when the IEs of the
 # backhaul AP grow between two connects. H-8: json_parse_string at the
 # start of every node.
-STA = {
-    'grow': {'asan': 'AddressSanitizer heap-buffer-overflow in '
-                     'nl80211_connect_sta when the elements of the backhaul '
-                     'AP go from 0 to 780 bytes'},
-}
+STA_GROW = ('AddressSanitizer heap-buffer-overflow in nl80211_connect_sta '
+            'when the elements of the backhaul AP go from 0 to %s bytes')
+# H-3: parse_ies() of the upstream HAL takes a last element that runs 2
+# bytes past the elements; the byte past them lands in the SSID.
+SCAN_PAST = 'The HAL took bytes past the elements of a BSS into its SSID'
+# D-20: on the mac80211 radios of the lab the kernel answers the SAE
+# authentication request of the HAL with ENOENT.
+JOIN = ('The kernel refused the SAE authentication of the HAL with the AP '
+        'of the backhaul (error -2)')
 NODE = {'asan': 'AddressSanitizer stack-buffer-overflow in json_parse_string '
                 'from json_parse_backhaul_keypassphrase when a node reads '
                 'its default passphrase'}
@@ -116,6 +120,12 @@ def expect(group, test, a):
         if a['san'] == 'asan' and a['build'] == 'vuln':
             return Alt(False, [HE_BUS, START_RACE['asan']])
         return Alt(True, [START_RACE[a['san']]])
+    if group == 'sta' and test == 'backhaul_connect':
+        return {'join': [JOIN]}.get(a['flow'], [])
+    if group == 'sta' and test == 'scan_ies_upstream':
+        return [SCAN_PAST]
+    if group == 'sta' and test in ('scan_ies', 'backhaul_mlo'):
+        return []
     if a.get('build') != 'vuln':
         return []
     if group == 'rsn':
@@ -124,9 +134,11 @@ def expect(group, test, a):
         return pick(GAS, a['act_case_name'], a['san'])
     if group == 'bus':
         return pick(BUS, a['bus_case_name'], a['san'])
-    if group == 'sta' and test == 'backhaul_ies':
-        return [x for x in pick(STA, a['ies'], a['san']) if x]
-    if group == 'sta':
+    if group == 'sta' and test in ('backhaul_ies', 'backhaul_ies_size'):
+        if a['ies'] == 'grow' and a['san'] == 'asan':
+            return [STA_GROW % a['bytes']]
+        return []
+    if group == 'sta' and test == 'node_start':
         return [NODE[a['san']]] if a['san'] in NODE else []
     if group == 'race' and test == 'bus_clients':
         return ['ThreadSanitizer data race on the broadcast client map of '

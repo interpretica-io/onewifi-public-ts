@@ -229,6 +229,51 @@
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="ies">same</arg><arg name="bytes">780</arg><notes /></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="ies">shrink</arg><arg name="bytes">780</arg><notes /></iter>
           </test>
+          <test name="backhaul_ies_size" type="script">
+            <objective>Let the node connect to an AP whose elements grow from none to a boundary size</objective>
+            <notes />
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="ies">grow</arg><arg name="bytes">6</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in nl80211_connect_sta when the elements of the backhaul AP go from 0 to 6 bytes</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="ies">grow</arg><arg name="bytes">257</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in nl80211_connect_sta when the elements of the backhaul AP go from 0 to 257 bytes</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="ies">grow</arg><arg name="bytes">900</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in nl80211_connect_sta when the elements of the backhaul AP go from 0 to 900 bytes</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="ies">grow</arg><arg name="bytes">6</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="ies">grow</arg><arg name="bytes">257</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="ies">grow</arg><arg name="bytes">900</arg><notes /></iter>
+          </test>
+          <test name="backhaul_connect" type="script">
+            <objective>Let the node join the backhaul AP, or fail to join an AP without the passphrase, also when that AP restarts its BSS</objective>
+            <notes />
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="flow">join</arg><notes /><results><result value="FAILED"><verdict>The kernel refused the SAE authentication of the HAL with the AP of the backhaul (error -2)</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="flow">rogue</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="flow">rogue_restart</arg><notes /></iter>
+            <iter result="FAILED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="flow">join</arg><notes /><results><result value="FAILED"><verdict>The kernel refused the SAE authentication of the HAL with the AP of the backhaul (error -2)</verdict></result></results></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="flow">rogue</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="flow">rogue_restart</arg><notes /></iter>
+          </test>
+          <test name="scan_ies" type="script">
+            <objective>Give the node malformed elements in the Probe Responses of a backhaul AP</objective>
+            <notes />
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="elems">valid</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="elems">trunc_ssid</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="elems">ext_empty</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="elems">eht_short</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="elems">he_short</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="elems">rsn_count</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="elems">many</arg><notes /></iter>
+          </test>
+          <test name="scan_ies_upstream" type="script">
+            <objective>Give the upstream HAL a last element that runs past the elements of a BSS (the known-bad control of scan_ies)</objective>
+            <notes />
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="elems">trunc_ssid</arg><notes /><results><result value="FAILED"><verdict>The HAL took bytes past the elements of a BSS into its SSID</verdict></result></results></iter>
+          </test>
+          <test name="backhaul_mlo" type="script">
+            <objective>Let the node connect to a backhaul AP that claims to be an AP MLD</objective>
+            <notes />
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="mlo">mle</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="mlo">mle_short</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="mlo">rnr_self</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="mlo">rnr_far</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="mlo">rnr_big</arg><notes /></iter>
+          </test>
           <test name="node_start" type="script">
             <objective>Start a node and let it connect with its default SSID</objective>
             <notes />

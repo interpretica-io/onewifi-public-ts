@@ -28,6 +28,10 @@
 | REQ-RACE-2 | race/bus_clients |
 | REQ-STA-1 | sta/backhaul_ies |
 | REQ-STA-2 | sta/node_start |
+| REQ-STA-3 | sta/backhaul_connect |
+| REQ-STA-4 | sta/scan_ies, sta/scan_ies_upstream |
+| REQ-STA-5 | sta/backhaul_mlo |
+| REQ-STA-6 | sta/backhaul_connect |
 | REQ-ACT-1 | excluded (D-13) |
 
 ## Test to requirements
@@ -48,4 +52,8 @@
 | race/vap_cycles | REQ-RACE-1, REQ-AV-1, REQ-AV-2 | F-4 |
 | race/bus_clients | REQ-RACE-2, REQ-AV-1 | F-6 |
 | sta/backhaul_ies | REQ-STA-1, REQ-AV-1, REQ-AV-2 | H-1 |
+| sta/backhaul_connect | REQ-STA-3, REQ-STA-6, REQ-AV-1 | |
+| sta/scan_ies | REQ-STA-4, REQ-AV-1 | H-3, H-4 |
+| sta/scan_ies_upstream | REQ-STA-4, REQ-AV-1 | H-3 (known-bad control) |
+| sta/backhaul_mlo | REQ-STA-5, REQ-AV-1 | |
 | sta/node_start | REQ-STA-2, REQ-AV-1, REQ-AV-2 | H-8 |

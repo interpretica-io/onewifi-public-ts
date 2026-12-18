@@ -99,6 +99,18 @@ static const char *ow_re[ONEWIFI_TS_L_NUM] = {
      * current BSS (rdk-wifi-hal, nl80211_connect_sta()) */
     [ONEWIFI_TS_L_HAL_CONNECT] = "nl80211_connect_sta:[0-9]+: (Enabled "
                                  "multi_ap_backhaul_sta):1",
+    [ONEWIFI_TS_L_EXT_STATE] = "change connection state: [a-z_]+ -> "
+                               "([a-z_]+)",
+    [ONEWIFI_TS_L_EXT_SCAN_AP] = "process_ext_scan_results:[0-9]+: AP with "
+                                 "(ssid:.*, bssid:[0-9a-f:]+)",
+    [ONEWIFI_TS_L_HAL_MLE] = "needs_mlo_probe: (Found Multi-Link Element)",
+    [ONEWIFI_TS_L_HAL_BSS] = "scan_info_handler:[0-9]+: \\[SCAN\\] found "
+                             "bss:([0-9a-f:]+ .* ssid:.*) on freq",
+    [ONEWIFI_TS_L_HAL_NO_MGMT] = "wifi_drv_set_operstate:[0-9]+: (Failed to "
+                                 "register for management frames)",
+    [ONEWIFI_TS_L_HAL_AUTH_ERR] = "wifi_supplicant_drv_authenticate:[0-9]+: "
+                                  "autheticate command failed: ret=(-?[0-9]+)",
+    [ONEWIFI_TS_L_HAL_EAPOL_ERR] = "wpa_sm_eapol_send:[0-9]+: error:(.*)",
 };
 
 /* "aa:bb:cc:dd:ee:ff" of an address. */
@@ -445,10 +457,38 @@ dut_ifmap(onewifi_ts_ctx *ctx, int wiphy, onewifi_ts_vap_mode mode)
  * INFO and ERROR lines of rdk-wifi-hal go to /rdklogs/logs/wifiHal.txt,
  * linked to the output of OneWifi as the debug logs are (D-10).
  */
+/* the lines of hostapd the tests read (decision D-19) */
+static const char *ap_re[ONEWIFI_TS_L_NUM] = {
+    [ONEWIFI_TS_L_AP_EVENT] = "(wlan0: (STA|AP-|CTRL-EVENT|WPA:|SAE).*)",
+};
+
+/*
+ * An EasyMesh node: OneWifi runs as a node, and the HAL writes its
+ * statistics log, with each BSS of a scan, to the output of OneWifi.
+ */
 static te_errno
 dut_mesh_node(onewifi_ts_ctx *ctx, int pid)
 {
     char path[128];
+    int  fd;
+
+    te_snprintf(path, sizeof(path), "/proc/%d/root/tmp/wifiHalStats", pid);
+    RPC_AWAIT_ERROR(ctx->iut);
+    if (rpc_symlink(ctx->iut, "/dev/stdout", path) != 0)
+    {
+        ERROR("cannot link %s to the output of OneWifi", path);
+        return RPC_ERRNO(ctx->iut);
+    }
+    te_snprintf(path, sizeof(path), "/proc/%d/root/nvram/wifiHalStatsDbg",
+                pid);
+    RPC_AWAIT_ERROR(ctx->iut);
+    fd = rpc_open(ctx->iut, path, RPC_O_WRONLY | RPC_O_CREAT, 0600);
+    if (fd < 0)
+    {
+        ERROR("cannot create %s", path);
+        return RPC_ERRNO(ctx->iut);
+    }
+    rpc_close(ctx->iut, fd);
 
     te_snprintf(path, sizeof(path),
                 "/proc/%d/root/nvram/rdkb_user_easymesh_off", pid);
@@ -773,11 +813,13 @@ att_start(onewifi_ts_ctx *ctx, const char *what, const char **argv,
                             &ctx->sta);
     if (rc == 0)
         rc = container_pid(ctx->sta, &pid);
+    memcpy(ctx->att_mac, mac, sizeof(ctx->att_mac));
     if (rc == 0)
         rc = rpc_onewifi_radio_give(ctx->att, ONEWIFI_TS_PHY_STA, pid,
                                     "wlan0", "");
     if (rc == 0)
-        rc = proc_start(ctx->sta, &ctx->wpas, what, argv, argc, NULL);
+        rc = proc_start(ctx->sta, &ctx->wpas, what, argv, argc,
+                        strcmp(what, "hostapd") == 0 ? ap_re : NULL);
     if (rc != 0)
     {
         ERROR("cannot start %s: %r", what, rc);
@@ -945,13 +987,15 @@ onewifi_ts_sta_disconnect(onewifi_ts_ctx *ctx)
 }
 
 te_errno
-onewifi_ts_ap_start(onewifi_ts_ctx *ctx, int timeout_ms)
+onewifi_ts_ap_start(onewifi_ts_ctx *ctx, const char *conf, int timeout_ms)
 {
-    const char *argv[] = { "/usr/sbin/hostapd", "/owts-sta/ap.conf" };
+    char        path[128];
+    const char *argv[] = { "/usr/sbin/hostapd", path };
     char        state[64] = "-";
     int         waited;
     te_errno    rc;
 
+    te_snprintf(path, sizeof(path), "/owts-sta/%s", conf);
     rc = att_start(ctx, "hostapd", argv, TE_ARRAY_LEN(argv));
     for (waited = 0; rc == 0 && waited < timeout_ms; waited += 500)
     {
@@ -975,18 +1019,56 @@ onewifi_ts_ap_start(onewifi_ts_ctx *ctx, int timeout_ms)
 }
 
 te_errno
+onewifi_ts_ap_set_elems(onewifi_ts_ctx *ctx, const char *hex, bool *beacon)
+{
+    /* an empty value removes the elements */
+    te_errno rc = onewifi_ts_sta_ok(ctx, "SET vendor_elements %s", hex);
+
+    if (rc != 0)
+        return rc;
+    rc = onewifi_ts_sta_ok(ctx, "UPDATE_BEACON");
+    if (beacon == NULL)
+        return rc;
+    *beacon = (rc == 0);
+    return TE_RC_GET_ERROR(rc) == TE_EFAIL || rc == 0 ? 0 : rc;
+}
+
+te_errno
 onewifi_ts_ap_elems(onewifi_ts_ctx *ctx, unsigned int bytes)
 {
     te_string hex = TE_STRING_INIT;
     te_errno  rc;
 
     onewifi_ts_vendor_elems(bytes, &hex);
-    /* an empty value removes the elements */
-    rc = onewifi_ts_sta_ok(ctx, "SET vendor_elements %s",
-                           te_string_value(&hex));
+    rc = onewifi_ts_ap_set_elems(ctx, te_string_value(&hex), NULL);
     te_string_free(&hex);
+    return rc;
+}
+
+te_errno
+onewifi_ts_ap_sta_flags(onewifi_ts_ctx *ctx, char *flags, size_t size)
+{
+    te_string reply = TE_STRING_INIT;
+    te_errno  rc;
+
+    rc = onewifi_ts_sta_cmd(ctx, &reply, "STA-FIRST");
+    /* no station: an empty reply, or FAIL in some versions */
+    if (rc == 0 && (reply.len == 0 ||
+                    strncmp(te_string_value(&reply), "FAIL", 4) == 0))
+        te_strlcpy(flags, "", size);
+    else if (rc == 0)
+        rc = status_value(te_string_value(&reply), "flags", flags, size);
+    te_string_free(&reply);
+    return rc;
+}
+
+te_errno
+onewifi_ts_ap_restart(onewifi_ts_ctx *ctx)
+{
+    te_errno rc = onewifi_ts_sta_ok(ctx, "DISABLE");
+
     if (rc == 0)
-        rc = onewifi_ts_sta_ok(ctx, "UPDATE_BEACON");
+        rc = onewifi_ts_sta_ok(ctx, "ENABLE");
     return rc;
 }
 

@@ -1,0 +1,22 @@
+# AP of the backhaul for the sta group (decision D-19): hostapd in the
+# station container, as the controller of an EasyMesh network runs its
+# backhaul BSS: the SSID and passphrase of the backhaul from
+# EasymeshCfg.json of the node, WPA3-Personal with management frame
+# protection, as OneWifi sets up the backhaul station of a BPI R4, and a
+# Multi-AP backhaul BSS. SAE runs hunting-and-peck (sae_pwe=0): a station
+# of a BPI R4 node goes hash-to-element only when the AP announces it, and
+# derives the element of the passphrase only with KERNEL_6_12, which the
+# BPI build of the lab does not set.
+interface=wlan0
+driver=nl80211
+ctrl_interface=/run/onewifi-ts
+ssid=Mesh_Backhaul
+hw_mode=g
+channel=6
+wpa=2
+wpa_key_mgmt=SAE
+rsn_pairwise=CCMP
+ieee80211w=2
+sae_pwe=0
+sae_password=test-backhaul
+multi_ap=1

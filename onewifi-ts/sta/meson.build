@@ -1,5 +1,6 @@
 # Copyright (C) 2026 Interpretica Unipessoal Lda
-tests = [ 'backhaul_ies', 'node_start' ]
+tests = [ 'backhaul_connect', 'backhaul_ies', 'backhaul_mlo', 'node_start',
+          'scan_ies' ]
 foreach test : tests
     test_exe = test
     test_c = test + '.c'

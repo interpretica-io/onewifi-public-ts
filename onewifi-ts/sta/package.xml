@@ -4,14 +4,16 @@
     <!-- @page onewifi-sta The backhaul station of an EasyMesh node
           @objective OneWifi of an EasyMesh node runs a station that scans
           for the SSID of the backhaul and connects to any BSS with it
-          through nl80211_connect_sta() of rdk-wifi-hal. The station of the
-          attacker runs an AP with that SSID and a passphrase the node does
-          not have, and changes the vendor elements of its Beacon and Probe
-          Response frames between connects. The tests run on the upstream
-          rdk-wifi-hal (the known-bad control) and the fixed one, each
-          plain and with ASan.
-          @par Requirements: REQ-STA-1, REQ-STA-2, REQ-AV-1; findings H-1,
-          H-8
+          through nl80211_connect_sta() of rdk-wifi-hal. The station
+          container runs hostapd as the AP of an attacker with that SSID
+          and a passphrase the node does not have, or as the AP of the
+          backhaul. The tests change the elements of its Beacon and Probe
+          Response frames between connects, make them malformed or claim
+          an AP MLD, restart its BSS, and read the scan, the connects and
+          the errors of the HAL. The tests run on the upstream
+          rdk-wifi-hal (the known-bad control) and the fixed one.
+          @par Requirements: REQ-STA-1 to REQ-STA-6, REQ-AV-1; findings
+          H-1, H-3, H-4, H-8
     -->
     <author mailto="maxim.menshikov@interpretica.io" />
     <session track_conf="silent">
@@ -34,6 +36,95 @@
             </arg>
             <arg name="bytes">
                 <value>780</value>
+            </arg>
+        </run>
+        <run name="backhaul_ies_size">
+            <script name="backhaul_ies">
+                <objective>Let the node connect to an AP whose elements grow from none to a boundary size. @par Requirements: REQ-STA-1, REQ-AV-1; H-1 @md</objective>
+            </script>
+            <arg name="build">
+                <value>vuln</value>
+                <value>fixed</value>
+            </arg>
+            <arg name="san">
+                <value>asan</value>
+            </arg>
+            <arg name="ies">
+                <value>grow</value>
+            </arg>
+            <arg name="bytes">
+                <value>6</value>
+                <value>257</value>
+                <value>900</value>
+            </arg>
+        </run>
+        <run name="backhaul_connect">
+            <script name="backhaul_connect">
+                <objective>Let the node join the backhaul AP, or fail to join an AP without the passphrase, also when that AP restarts its BSS. @par Requirements: REQ-STA-3, REQ-AV-1 @md</objective>
+            </script>
+            <arg name="build">
+                <value>vuln</value>
+                <value>fixed</value>
+            </arg>
+            <arg name="san">
+                <value>asan</value>
+            </arg>
+            <arg name="flow">
+                <value>join</value>
+                <value>rogue</value>
+                <value>rogue_restart</value>
+            </arg>
+        </run>
+        <run name="scan_ies">
+            <script name="scan_ies">
+                <objective>Give the node malformed elements in the Probe Responses of a backhaul AP. @par Requirements: REQ-STA-4, REQ-AV-1; H-3, H-4 @md</objective>
+            </script>
+            <arg name="build">
+                <value>fixed</value>
+            </arg>
+            <arg name="san">
+                <value>asan</value>
+            </arg>
+            <arg name="elems">
+                <value>valid</value>
+                <value>trunc_ssid</value>
+                <value>ext_empty</value>
+                <value>eht_short</value>
+                <value>he_short</value>
+                <value>rsn_count</value>
+                <value>many</value>
+            </arg>
+        </run>
+        <run name="scan_ies_upstream">
+            <script name="scan_ies">
+                <objective>Give the upstream HAL a last element that runs past the elements of a BSS (the known-bad control of scan_ies). @par Requirements: REQ-STA-4, REQ-AV-1; H-3 @md</objective>
+            </script>
+            <arg name="build">
+                <value>vuln</value>
+            </arg>
+            <arg name="san">
+                <value>asan</value>
+            </arg>
+            <arg name="elems">
+                <value>trunc_ssid</value>
+            </arg>
+        </run>
+        <run name="backhaul_mlo">
+            <script name="backhaul_mlo">
+                <objective>Let the node connect to a backhaul AP that claims to be an AP MLD. @par Requirements: REQ-STA-5, REQ-AV-1 @md</objective>
+            </script>
+            <arg name="build">
+                <value>fixed</value>
+            </arg>
+            <arg name="san">
+                <value>asan</value>
+            </arg>
+            <arg name="mlo">
+                <value>mle</value>
+                <value>mle_short</value>
+                <value>rnr_self</value>
+                <value>rnr_far</value>
+                <value>rnr_big</value>
             </arg>
         </run>
         <run name="node_start">

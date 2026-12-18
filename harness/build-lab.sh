@@ -119,10 +119,12 @@ done
 # the station knows the same passphrase (network 0) and the open network
 # (network 1); both are disabled until a test selects one
 sed "s/@PASS@/$PASS/" "$HERE/sta.conf.in" > "$OUT/sta/sta.conf"
-# the AP of the attacker for the sta group (decision D-19)
+# the AP of the attacker and the AP of the backhaul for the sta group
+# (decision D-19)
 cp "$HERE/ap.conf.in" "$OUT/sta/ap.conf"
+cp "$HERE/ap-backhaul.conf.in" "$OUT/sta/ap-backhaul.conf"
 chmod 600 "$OUT/rootfs/nvram/wifi_defaults.txt" "$OUT/sta/sta.conf" \
-    "$OUT/sta/ap.conf"
+    "$OUT/sta/ap.conf" "$OUT/sta/ap-backhaul.conf"
 
 rm -rf "$OUT/work/hostap"
 chmod -R go-w "$OUT"

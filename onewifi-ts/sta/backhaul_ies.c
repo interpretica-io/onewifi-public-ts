@@ -75,7 +75,7 @@ main(int argc, char **argv)
     ONEWIFI_TS_DUT_START(&ctx, ONEWIFI_TS_VAP_MESH_STA);
     TEST_STEP("Start an AP with the backhaul SSID and %u bytes of vendor "
               "elements, and wait for a connect of the node", first);
-    CHECK_RC(onewifi_ts_ap_start(&ctx, AP_UP_MS));
+    CHECK_RC(onewifi_ts_ap_start(&ctx, ONEWIFI_TS_AP_ROGUE, AP_UP_MS));
     CHECK_RC(onewifi_ts_ap_elems(&ctx, first));
     if (!onewifi_ts_wait_line(&ctx.ow, ONEWIFI_TS_L_HAL_CONNECT, CONNECT_MS))
         TEST_VERDICT("trace.target-not-reached: the node did not connect to "
