@@ -31,6 +31,7 @@
                 <value>over9</value>
                 <value>scalar</value>
                 <value>far</value>
+                <value>sub_short</value>
             </arg>
         </run>
     </session>

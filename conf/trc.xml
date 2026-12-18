@@ -163,21 +163,25 @@
             <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="bus_case_name">over9</arg><notes /><results><result value="FAILED"><verdict>he_bus parsed a value past the end of a bus message of over9</verdict></result></results></iter>
             <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="bus_case_name">scalar</arg><notes /><results><result value="FAILED"><verdict>he_bus parsed a value past the end of a bus message of scalar</verdict></result></results></iter>
             <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="bus_case_name">far</arg><notes /><results><result value="FAILED"><verdict>OneWifi ended with status 139 on a bus message of far</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">plain</arg><arg name="bus_case_name">sub_short</arg><notes /><results><result value="FAILED"><verdict>he_bus parsed a value past the end of a bus message of sub_short</verdict></result></results></iter>
             <iter result="PASSED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="bus_case_name">valid</arg><notes /></iter>
             <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="bus_case_name">over1</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in convert_buffer_to_raw_data on a bus message of over1</verdict></result></results></iter>
             <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="bus_case_name">over9</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in convert_buffer_to_raw_data on a bus message of over9</verdict></result></results></iter>
             <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="bus_case_name">scalar</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in convert_buffer_to_raw_data on a bus message of scalar</verdict></result></results></iter>
             <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="bus_case_name">far</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in convert_buffer_to_raw_data on a bus message of far</verdict></result></results></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="san">asan</arg><arg name="bus_case_name">sub_short</arg><notes /><results><result value="FAILED"><verdict>AddressSanitizer heap-buffer-overflow in convert_buffer_to_raw_data on a bus message of sub_short</verdict></result></results></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="bus_case_name">valid</arg><notes /></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="bus_case_name">over1</arg><notes /></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="bus_case_name">over9</arg><notes /></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="bus_case_name">scalar</arg><notes /></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="bus_case_name">far</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">plain</arg><arg name="bus_case_name">sub_short</arg><notes /></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="bus_case_name">valid</arg><notes /></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="bus_case_name">over1</arg><notes /></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="bus_case_name">over9</arg><notes /></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="bus_case_name">scalar</arg><notes /></iter>
             <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="bus_case_name">far</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="san">asan</arg><arg name="bus_case_name">sub_short</arg><notes /></iter>
           </test>
         </iter>
       </test>

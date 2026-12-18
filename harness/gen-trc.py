@@ -67,7 +67,7 @@ BUS = {
     c: {'asan': 'AddressSanitizer heap-buffer-overflow in '
                 'convert_buffer_to_raw_data on a bus message of ' + c,
         'plain': 'he_bus parsed a value past the end of a bus message of ' + c}
-    for c in ('over1', 'over9', 'scalar')
+    for c in ('over1', 'over9', 'scalar', 'sub_short')
 }
 BUS['far'] = {'asan': 'AddressSanitizer heap-buffer-overflow in '
                       'convert_buffer_to_raw_data on a bus message of far',

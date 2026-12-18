@@ -10,7 +10,7 @@ the runs of this suite. Status comes from runs, not from reading.
 | F-2 | source/core/wifi_ctrl.c `get_gas_init_frame_evt_params()` | CWE-125 | confirmed, fixed on aob/public-action-len | 05d8da7 | action/gas_init |
 | F-3 | he_bus `set_bus_object_payload_data()`, `convert_he_bus_raw_data_to_buffer()` | CWE-131, CWE-787, CWE-125 | confirmed at every start of an ASan build, fixed on aob/he-bus-lengths | 76ef95f | deployment/dut_up san=asan |
 | F-4 | source/utils/collection.c `hash_map_get_next()`, walks of `radio->interface_map` in the HAL | CWE-362 | crash seen once in 7 starts; race confirmed with TSan, fixed on aob/hash-map-itr | c8725e3 | race/vap_cycles san=tsan, deployment/dut_up |
-| F-5 | he_bus `convert_buffer_to_raw_data()`, `convert_buffer_to_bus_data_object()` | CWE-125, CWE-130 | confirmed from a local unprivileged process, fixed on aob/he-bus-lengths | 1ec96f2 | bus/value_len |
+| F-5 | he_bus `convert_buffer_to_raw_data()`, `convert_buffer_to_bus_data_object()` | CWE-125, CWE-130 | confirmed from a local unprivileged process, fixed on aob/he-bus-lengths | 1ec96f2, 29316c7 | bus/value_len |
 | F-6 | he_bus `ipc_unix_broadcast_server_start()` and `get_client_broadcast_fd()` | CWE-362, CWE-416 | TSan report, fixed on aob/he-bus-map | ea3adf5 | race/bus_clients |
 
 ## F-1 RSN element shorter than its version
@@ -128,11 +128,22 @@ nobody (UID 65534) from the mount namespace of the DUT (D-17):
 | over9 | string declares 13 bytes, within the 9 miscounted bytes | parse ends 9 bytes past | same | refused |
 | scalar | uint64 with no value bytes | parse ends 8 bytes past | same | refused |
 | far | string declares 64 MiB | SIGSEGV, OneWifi ends with status 139 | same report | refused |
+| sub_short | subscription to Device.WiFi.WiFiAPI.result, bytes value declares 8 bytes and carries none | parse ends 8 bytes past | same | refused, not handled |
 
 A local process without privileges stops the Wi-Fi of the gateway with
 one message, or reads heap bytes into a value that OneWifi then stores
 or forwards. The fix checks each value against the bytes left, counts the
 fields of the object, and reads a float by its own size.
+
+The value check alone made one case worse, as a review of the fix pointed
+out. The parser refuses the value after the object has its name, its
+sub type and the type and length of its value, and upstream
+`decode_and_handle_data()` ignores the result of the parse. Case
+sub_short therefore reached `process_bus_sub_event()` with a length of 8
+and no value, and the build with 1ec96f2 alone ended with status 139
+(ASan: SEGV in `process_bus_sub_event`), where upstream only read 8 bytes
+past the message. 29316c7 clears a message that does not parse and stops
+the dispatch at a parse error.
 
 ## F-6 he_bus broadcast client map without a lock
 

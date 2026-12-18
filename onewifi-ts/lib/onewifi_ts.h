@@ -345,7 +345,7 @@ extern int onewifi_ts_act_case_parse(const char *name);
 extern void onewifi_ts_act_body(onewifi_ts_act_case act_case,
                                 te_dbuf *body);
 
-/** Messages of the bus group: a he_bus set request with one value. */
+/** Messages of the bus group: a he_bus request with one value. */
 typedef enum onewifi_ts_bus_case {
     ONEWIFI_TS_BUS_VALID = 0,   /**< a string of 4 bytes: control */
     ONEWIFI_TS_BUS_OVER1,       /**< the string declares 5 bytes */
@@ -353,6 +353,9 @@ typedef enum onewifi_ts_bus_case {
                                      the 9 bytes upstream miscounts */
     ONEWIFI_TS_BUS_SCALAR,      /**< a uint64 with no value bytes */
     ONEWIFI_TS_BUS_FAR,         /**< the string declares 64 MiB */
+    ONEWIFI_TS_BUS_SUB_SHORT,   /**< a subscription to a registered event
+                                     whose bytes value declares 8 bytes and
+                                     carries none */
 } onewifi_ts_bus_case;
 
 /** Component name in the messages of the suite. */

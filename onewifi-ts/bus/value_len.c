@@ -10,6 +10,11 @@
  * against the bytes left, so the parser reads past the heap buffer of the
  * message (findings-intake F-5).
  *
+ * Case sub_short subscribes to an event OneWifi registers with a bytes
+ * value that declares 8 bytes and carries none. A parser that refuses the
+ * value must also keep the request from its handler: the handler copies
+ * the 8 bytes of the subscription from the value it was given.
+ *
  * The test sends one set request of a case to the unicast socket as user
  * nobody, from the mount namespace of the DUT, as any local process can.
  * It reads the summary line of the parser ("recv buff data len:<parsed>,
@@ -67,7 +72,7 @@ main(int argc, char **argv)
     RING("he_bus at start: %u messages, %u parsed past their end",
          start.lines, start.past);
 
-    TEST_STEP("Send the set request of case %s as user nobody",
+    TEST_STEP("Send the request of case %s as user nobody",
               bus_case_name);
     for (i = 0; i < msg.len; i++)
         te_string_append(&hex, "%02x", msg.ptr[i]);
